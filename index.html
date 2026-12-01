@@ -2432,6 +2432,8 @@ const DB = {
     }
     const map = {}; snap.docs.forEach(d => { map[d.id] = d.data().value; });
     this._applySettings(map);
+    if (map.truckLearn) { try { truckLearnKeep(map.truckLearn); } catch (e) {} }   // ประวัติการจัดรถ (ปุ่มจัดให้)
+    if (map.truckPlan) { try { truckAdoptServer(map.truckPlan); } catch (e) {} }   // แบบจัดขึ้นรถที่ยืนยันล่าสุด → ใบพิมพ์เครื่องนี้ตรงด้วย
     const keep = {}; for (const k of this._SETTING_KEYS) { if (map[k] !== undefined) keep[k] = map[k]; }
     KLStore.put('settings', { map: keep, at: Date.now(), v: 1 });
     window._klSettingsOk = true;
@@ -2698,7 +2700,7 @@ function fabNewOrder() {
 // ── เวอร์ชันของโค้ดที่เครื่องนี้โหลดมาจริง ──
 // ใช้ดูว่าเครื่องได้โค้ดใหม่แล้วหรือยัง (ถ้าเลขไม่ตรงกับที่เพิ่งพุช = ยังใช้ของเก่าค้างอยู่)
 // ⚠️ ต้องเปลี่ยนพร้อมกับเลขใน sw.js ทุกครั้ง
-const APP_VERSION = 'v122';
+const APP_VERSION = 'v123';
 const APP_BUILD   = '12 ก.ย. 69';
 
 const PAGE_TITLES = { dashboard:'หน้าหลัก', orders:'ประวัติออเดอร์', invoices:'ใบเสร็จรับเงิน', customers:'ลูกค้า', products:'สินค้า', craftsmen:'จัดการช่างแต่ง', reports:'รายงาน', expenses:'รายจ่ายโรงงาน', settings:'ตั้งค่าร้าน', trash:'ถังขยะ', truck:'จัดขึ้นรถ' };
@@ -5423,7 +5425,8 @@ function confirmPrintSelect() {
 // ═══════════════════════════════════════
 //  จัดขึ้นรถ (25 พ.ย. 69 เจ้าของขอ)
 //  หีบที่ยังไม่ได้ส่ง 1 ใบ = 1 กล่อง · ลากขึ้นรถกระบะ (มองด้านข้าง) ปล่อยแล้วเข้าช่องเอง + ตกลงชั้นล่างสุดที่ว่าง
-//  จำไว้ในเครื่องนี้ (localStorage kl_truck) · พิมพ์รายการรอส่ง = มีรูปรถที่จัดไว้ติดไปด้วย (ที่ว่างข้างกล่องสรุป)
+//  จำในเครื่อง (localStorage kl_truck) + ปุ่มยืนยัน = บันทึก settings/truckPlan ให้ทุกเครื่องเห็น · เลือกลูกค้าที่ไม่จัดได้
+//  พิมพ์รายการรอส่ง = มีรูปรถที่จัดไว้ติดไปด้วย (ข้างกล่องสรุป หลายคันเรียงลงมา)
 //  ไม่คำนวณขนาดหีบ (เจ้าของบอก "จะจับลากเอง เหมือนเล่นเกม") · ช่องบนรถ 6 แถว × ซ้อน 3 ชั้น + ใต้ท้องรถ 2 ช่อง
 // ═══════════════════════════════════════
 const TRUCK = { W: 620, H: 364, C: 80, B: 76, X0: 34, COLS: 6, ROWS: 3, DECK: 254, UNDER: [4, 5] };
@@ -5454,41 +5457,56 @@ function truckBgSvgInner(cells) {
     + `<text x="${bedR + 60}" y="168" font-size="13" fill="#94a3b8">หน้า</text>`;
 }
 // กล่องหีบจากออเดอร์ที่ยังส่งไม่ครบ — เฉพาะโลง (ไม่เอาอุปกรณ์เสริม) · 1 ใบ = 1 กล่อง
-// id = ออเดอร์|deliverKey|ลำดับ → ส่งไปแล้วบางใบ กล่องท้าย ๆ หายเอง
+// id = ออเดอร์|deliverKey|ลำดับ → ส่งไปแล้วบางใบ กล่องท้าย ๆ หายเอง · ck = ลูกค้า (ติ๊กไม่จัดรอบนี้ได้)
+// กล่องเขียนแค่ชื่อหีบ ไม่มีสี/ชื่อลูกค้า (เจ้าของขอ 1 ธ.ค. 69 "ใส่สีแล้วงง")
 function truckBoxesFrom(orders, pmap) {
   const isCoffin = n => { const p = pmap[n]; return p ? (p.unit || 'โลง').trim() === 'โลง' : !!COFFIN_SPEC[n]; };
   const out = [];
   (orders || []).filter(o => o && !o.isDeleted && !isOrderFullyDelivered(o))
     .sort((a, b) => a.createdAt - b.createdAt)
     .forEach(o => {
-      const ds = o.deliveryStatus || {}, seen = {};
+      const ds = o.deliveryStatus || {}, seen = {}, ck = String(o.customerId || o.customerName || '-');
       (o.items || []).forEach(i => {
         if (!isCoffin(i.productName)) return;
         const k = deliverKey(i);
         const remain = (Number(i.qty) || 0) - getDeliveredQty(ds[k], i.qty, o.isDelivered);
-        const m = String(i.productName || '').match(/^(.*?)\s*(\(.*\))\s*$/);
-        const main = m && m[1] ? m[1] : String(i.productName || '');
-        const sub = [m && m[1] ? m[2] : '', i.color && i.color !== '-' ? i.color : '', i.extra || ''].filter(Boolean).join(' ');
+        const name = String(i.productName || '');
+        const m = name.match(/^(.*?)\s*(\(.*\))\s*$/);
+        const main = m && m[1] ? m[1] : name, sub = m && m[1] ? m[2] : '';
         for (let n = 0; n < remain; n++) {
           const idx = (seen[k] = (seen[k] || 0) + 1) - 1;
-          out.push({ id: o.id + '|' + k + '|' + idx, main, sub, cust: o.customerName || '',
-                     bg: ocAvaColor(o.customerName || ''), fg: ocAvaFg(o.customerName || '') });
+          out.push({ id: o.id + '|' + k + '|' + idx, name, main, sub, ck, cust: o.customerName || '' });
         }
       });
     });
-  // จัดกล่องในถาดให้ลูกค้าเดียวกันอยู่ติดกัน (ตามลำดับที่ลูกค้าโผล่มาก่อน)
-  const first = {}; out.forEach((b, i) => { if (first[b.cust] === undefined) first[b.cust] = i; });
-  return out.map((b, i) => [b, i]).sort((a, b) => (first[a[0].cust] - first[b[0].cust]) || (a[1] - b[1])).map(x => x[0]);
+  // ในถาด: ชนิดเดียวกันอยู่ติดกัน (ตามลำดับที่โผล่มาก่อน)
+  const first = {}; out.forEach((b, i) => { if (first[b.name] === undefined) first[b.name] = i; });
+  return out.map((b, i) => [b, i]).sort((a, b) => (first[a[0].name] - first[b[0].name]) || (a[1] - b[1])).map(x => x[0]);
 }
-// ที่เก็บ: slots[id] = '<คัน>:<ช่อง>' (คัน 0 = คันที่ 1) · รุ่นแรก (ก่อน 28 พ.ย. 69) ไม่มี '<คัน>:' = คันที่ 1
+// ที่เก็บในเครื่อง localStorage kl_truck = { slots, trucks, skip, known, base, dirty }
+//   slots[id] = '<คัน>:<ช่อง>' (คัน 0 = คันที่ 1 · รุ่นแรกไม่มี '<คัน>:' = คันที่ 1) · skip = ลูกค้า (ck) ที่ไม่จัดรอบนี้
+//   known = id หีบตอนกดยืนยัน (ไม่อยู่ในนี้ = หีบมาใหม่) · base = เวลายืนยันที่เครื่องนี้ถืออยู่ · dirty = แก้แล้วยังไม่ยืนยัน
+// กด "ยืนยันการจัด" = บันทึก settings/truckPlan → เครื่องอื่นเปิดมา (ตอนเปิดแอพ/เปิดหน้านี้) เห็นแบบเดียวกัน
+// เซิร์ฟเวอร์ยืนยันใหม่กว่า base ของเครื่องนี้ = ใช้ของเซิร์ฟเวอร์ (ทับที่แก้ค้างไว้ในเครื่องนี้)
 function truckLoad() {
   let v = {}; try { v = JSON.parse(localStorage.getItem('kl_truck') || '{}') || {}; } catch (e) {}
   const slots = {};
   Object.entries(v.slots || {}).forEach(([id, k]) => { k = String(k); slots[id] = k.includes(':') ? k : '0:' + k; });
-  return { slots, trucks: Math.max(1, Number(v.trucks) || 1) };
+  return { slots, trucks: Math.max(1, Number(v.trucks) || 1),
+           skip: Array.isArray(v.skip) ? v.skip.map(String) : [],
+           known: Array.isArray(v.known) ? v.known : null, base: Number(v.base) || 0, dirty: !!v.dirty };
 }
-function truckSave(t) {
-  try { localStorage.setItem('kl_truck', JSON.stringify({ slots: t.slots, trucks: t.trucks, at: Date.now() })); } catch (e) {}
+function truckSave(t, dirty = true) {
+  if (dirty) t.dirty = true;
+  try { localStorage.setItem('kl_truck', JSON.stringify({ slots: t.slots, trucks: t.trucks, skip: t.skip || [],
+    known: t.known || null, base: t.base || 0, dirty: !!t.dirty, at: Date.now() })); } catch (e) {}
+}
+function truckAdoptServer(v) {
+  if (!v || typeof v !== 'object' || !(Number(v.at) > 0)) return false;
+  if (Number(v.at) <= truckLoad().base) return false;
+  truckSave({ slots: v.slots || {}, trucks: Math.max(1, Number(v.trucks) || 1), skip: Array.isArray(v.skip) ? v.skip : [],
+              known: Array.isArray(v.known) ? v.known : [], base: Number(v.at), dirty: false }, false);
+  return true;
 }
 const truckOf = v => +String(v).split(':')[0];
 const truckKey = v => String(v).split(':')[1];
@@ -5500,63 +5518,131 @@ function truckSettle(slots, trucks) {
     ids.forEach((id, r) => { slots[id] = n + ':d' + c + '_' + r; });
   }
 }
-// ตัวหนังสือในกล่อง: ชื่อหีบใหญ่ → (แบบ/สี/ใส่ผ้า) → ชื่อลูกค้าเล็ก · ชื่อยาวลดขนาดลง
+// ตัวหนังสือในกล่อง: ชื่อหีบตัวใหญ่ (ชื่อยาวที่มีเว้นวรรค = แบ่ง 2 บรรทัด) + ส่วนในวงเล็บเล็กลงบรรทัดล่าง
 // นับเฉพาะตัวที่กินที่ (สระบน/ล่าง วรรณยุกต์ ไม่นับ)
-function truckMainSize(t) { const n = String(t).replace(/[ัิ-ฺ็-๎]/g, '').length; return n <= 4 ? 21 : n <= 6 ? 18 : n <= 8 ? 15 : n <= 11 ? 13 : 12; }
+function truckLines(b) {
+  const len = s => String(s).replace(/[ัิ-ฺ็-๎]/g, '').length;
+  const main = String(b.main || '').trim(), sp = main.indexOf(' ');
+  const parts = len(main) > 7 && sp > 0 ? [main.slice(0, sp).trim(), main.slice(sp + 1).trim()] : [main];
+  const m = Math.max(...parts.map(len));
+  const s = m <= 3 ? 26 : m <= 4 ? 22 : m <= 5 ? 19 : m <= 6 ? 17 : m <= 7 ? 15 : m <= 9 ? 13 : 12;
+  const out = parts.map(t => ({ t, s, w: 800 }));
+  if (b.sub) out.push({ t: b.sub, s: len(b.sub) <= 8 ? 14 : 12, w: 600 });
+  return out;
+}
 // กล่องเดียวแบบ SVG (ใบพิมพ์)
 function truckBoxSvg(b, x, y) {
-  const B = TRUCK.B, cx = x + B / 2, esc = U.esc;
-  return `<g><rect x="${x}" y="${y}" width="${B}" height="${B}" rx="6" fill="${esc(b.bg)}" stroke="${esc(b.fg)}" stroke-width="1.5"/>`
-    + `<text x="${cx}" y="${y + 27}" text-anchor="middle" font-size="${truckMainSize(b.main)}" font-weight="800" fill="${esc(b.fg)}">${esc(b.main)}</text>`
-    + (b.sub ? `<text x="${cx}" y="${y + 46}" text-anchor="middle" font-size="13" fill="${esc(b.fg)}">${esc(b.sub)}</text>` : '')
-    + `<text x="${cx}" y="${y + 65}" text-anchor="middle" font-size="13" fill="${esc(b.fg)}">${esc(b.cust)}</text></g>`;
+  const B = TRUCK.B, cx = x + B / 2, esc = U.esc, L = truckLines(b);
+  let yy = y + (B - L.reduce((a, l) => a + l.s * 1.15, 0)) / 2;
+  return `<g><rect x="${x}" y="${y}" width="${B}" height="${B}" rx="6" fill="#fff" stroke="#334155" stroke-width="2"/>`
+    + L.map(l => { yy += l.s * 1.15; return `<text x="${cx}" y="${(yy - l.s * 0.3).toFixed(1)}" text-anchor="middle" font-size="${l.s}" font-weight="${l.w}" fill="#0f172a">${esc(l.t)}</text>`; }).join('')
+    + `</g>`;
 }
-// รูปรถที่จัดแล้ว สำหรับใบพิมพ์รายการรอส่ง ('' = ยังไม่ได้จัดอะไรขึ้นรถ) · หลายคัน = เรียงลงมาทีละคัน
+// รูปรถที่จัดแล้ว สำหรับใบพิมพ์รายการรอส่ง ('' = ยังไม่ได้จัดอะไรขึ้นรถ)
+// หลายคัน = เรียงลงมา คันที่ 1 บน คันที่ 2 ล่าง (เจ้าของขอ 1 ธ.ค. 69) · ตัดที่ว่างด้านบนรูปออกตามชั้นที่ซ้อนจริง
 function truckPrintSvg() {
   const orders = window._allOrdersCache || (DB._cache.orders && DB._cache.orders.data) || [];
   const boxes = truckBoxesFrom(orders, window._allProductsCache || {});
-  const { slots, trucks } = truckLoad(), pos = Object.fromEntries(truckSlots().map(s => [s.k, s]));
-  const d = (TRUCK.C - TRUCK.B) / 2;
+  const { slots, trucks, skip } = truckLoad(), pos = Object.fromEntries(truckSlots().map(s => [s.k, s]));
+  const sk = new Set(skip), d = (TRUCK.C - TRUCK.B) / 2;
   const used = [];
   for (let n = 0; n < trucks; n++) {
-    const placed = boxes.filter(b => slots[b.id] && truckOf(slots[b.id]) === n && pos[truckKey(slots[b.id])]);
+    const placed = boxes.filter(b => !sk.has(b.ck) && slots[b.id] && truckOf(slots[b.id]) === n && pos[truckKey(slots[b.id])]);
     if (placed.length) used.push({ n, placed });
   }
   if (!used.length) return '';
-  // 2 คันขึ้นไป → วางคู่กันเต็มความกว้างกระดาษ (class truck-multi — ใบพิมพ์ดูคลาสนี้เลือกที่วาง)
-  const one = ({ n, placed }) => `<div>`
-    + (used.length > 1 || n > 0 ? `<div style="font-size:12px;font-weight:800;color:#475569;margin-top:2px;">คันที่ ${n + 1} · ${placed.length} ใบ</div>` : '')
-    + `<svg viewBox="0 0 ${TRUCK.W} ${TRUCK.H + 20}" style="width:100%;height:auto;display:block;font-family:'Sarabun',sans-serif;">`
-    + truckBgSvgInner(false)
-    + placed.map(b => { const s = pos[truckKey(slots[b.id])]; return truckBoxSvg(b, s.x + d, s.y + d); }).join('')
-    + `</svg></div>`;
-  return used.length > 1 ? `<div class="truck-multi">${used.map(one).join('')}</div>` : one(used[0]);
+  return used.map(({ n, placed }) => {
+    const y0 = Math.max(0, Math.min(150, Math.min(...placed.map(b => pos[truckKey(slots[b.id])].y)) - 4));
+    return `<div class="truck-one">`
+      + (used.length > 1 || n > 0 ? `<div style="font-size:13px;font-weight:800;color:#334155;">คันที่ ${n + 1} · ${placed.length} ใบ</div>` : '')
+      + `<svg viewBox="0 ${y0} ${TRUCK.W} ${TRUCK.H + 20 - y0}" style="width:100%;height:auto;display:block;font-family:'Sarabun',sans-serif;">`
+      + truckBgSvgInner(false)
+      + placed.map(b => { const s = pos[truckKey(slots[b.id])]; return truckBoxSvg(b, s.x + d, s.y + d); }).join('')
+      + `</svg></div>`;
+  }).join('');
 }
 
 async function renderTruck(el) {
-  const [orders, products] = await Promise.all([DB.getOrders(), DB.getProducts(), DB.getCustomers()]);
+  // แบบที่ยืนยันล่าสุดบนเซิร์ฟเวอร์ (เครื่องอื่นอาจเพิ่งกดยืนยัน) · ดึงไม่ได้ = ใช้ของในเครื่องไปก่อน
+  const planP = withTimeout(DB.getSetting('truckPlan'), 6000).then(v => truckAdoptServer(v)).catch(() => {});
+  withTimeout(DB.getSetting('truckLearn'), 8000).then(v => truckLearnKeep(v)).catch(() => {});
+  const [orders, products] = await Promise.all([DB.getOrders(), DB.getProducts(), DB.getCustomers(), planP]);
   const pmap = Object.fromEntries(products.map(p => [p.name, p]));
   const boxes = truckBoxesFrom(orders, pmap);
-  // ทิ้งกล่องที่ไม่มีแล้ว (ส่งไปแล้ว/ลบออเดอร์)
-  const saved = truckLoad();
-  const ids = new Set(boxes.map(b => b.id)), valid = new Set(truckSlots().map(s => s.k)), slots = {};
+  // ทิ้งกล่องที่ไม่มีแล้ว (ส่งไปแล้ว/ลบออเดอร์) / ลูกค้าที่ติ๊กออก — ทุกเครื่องทิ้งเหมือนกัน ไม่นับว่า "แก้"
+  const saved = truckLoad(), sk = new Set(saved.skip);
+  const ids = new Set(boxes.filter(b => !sk.has(b.ck)).map(b => b.id)), valid = new Set(truckSlots().map(s => s.k)), slots = {};
   Object.entries(saved.slots).forEach(([id, v]) => {
     if (ids.has(id) && valid.has(truckKey(v)) && truckOf(v) < saved.trucks) slots[id] = v;
   });
-  const t = { boxes, slots, trucks: saved.trucks, cur: Math.min(window._truck && window._truck.cur || 0, saved.trucks - 1) };
-  truckSettle(t.slots, t.trucks); truckSave(t);
+  const t = { boxes, slots, trucks: saved.trucks, skip: saved.skip, known: saved.known, base: saved.base, dirty: saved.dirty,
+              cur: Math.min(window._truck && window._truck.cur || 0, saved.trucks - 1) };
+  truckSettle(t.slots, t.trucks); truckSave(t, false);
   window._truck = t;
   el.innerHTML = `
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-      <span id="trkCnt" style="font-size:14px;font-weight:700;background:#eff6ff;color:#1e40af;border-radius:20px;padding:4px 12px;"></span>
-      <span style="flex:1"></span>
-      <button class="btn btn-sm btn-outline-secondary" onclick="truckReset()"><i class="fa-solid fa-rotate-left me-1"></i>เอาลงทั้งหมด</button>
-    </div>
-    <div style="font-size:13px;color:#6b7280;margin-bottom:8px;">ลากหีบขึ้นรถ ปล่อยแล้วเข้าช่องเอง · ลากออกนอกรถ = เอาลง · จำไว้ในเครื่องนี้ · พิมพ์รายการรอส่ง (หน้าหลัก) จะมีรูปรถติดไปด้วย</div>
+    <div id="trkHead" style="margin-bottom:8px;"></div>
+    <div style="font-size:13px;color:#6b7280;margin-bottom:8px;">ลากหีบขึ้นรถ ปล่อยแล้วเข้าช่องเอง · ลากออกนอกรถ = เอาลง · จัดเสร็จกด <b>ยืนยันการจัด</b> เครื่องอื่นจะเห็นแบบเดียวกัน · พิมพ์รายการรอส่ง (หน้าหลัก) จะมีรูปรถติดไปด้วย</div>
     ${boxes.length ? '' : '<div class="empty-state"><i class="fa-solid fa-truck"></i><p>ไม่มีหีบรอส่ง</p></div>'}
+    <div id="trkCust" style="margin-bottom:8px;${boxes.length ? '' : 'display:none;'}"></div>
+    <div id="trkTypes" style="margin-bottom:10px;${boxes.length ? '' : 'display:none;'}"></div>
     <div id="trkTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;${boxes.length ? '' : 'display:none;'}"></div>
     <div id="trkWrap" style="width:100%;max-width:${TRUCK.W}px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;${boxes.length ? '' : 'display:none;'}"><div id="trkSizer" style="position:relative;overflow:hidden;"><div id="trkStage"></div></div></div>`;
   truckPaint();
+}
+// หัวหน้า: นับบนรถ + สถานะยืนยัน + ปุ่ม / หีบมาใหม่ / เลือกลูกค้า / นับตามชนิดหีบ (ขึ้นรถแล้ว/ทั้งหมด)
+function truckHeader() {
+  const t = window._truck; if (!t) return;
+  const sk = new Set(t.skip), vis = t.boxes.filter(b => !sk.has(b.ck));
+  const on = vis.filter(b => t.slots[b.id]).length;
+  const newCnt = t.known ? vis.filter(b => !t.slots[b.id] && !t.known.includes(b.id)).length : 0;
+  const when = t.base ? new Date(t.base).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const status = t.dirty ? `<span style="color:#b45309;font-weight:700;"><i class="fa-solid fa-pen me-1"></i>แก้แล้ว ยังไม่ได้ยืนยัน</span>`
+    : t.base ? `<span style="color:#15803d;font-weight:700;"><i class="fa-solid fa-circle-check me-1"></i>ยืนยันแล้ว ${U.esc(when)}</span>`
+    : `<span style="color:#64748b;">ยังไม่ได้ยืนยัน</span>`;
+  const hd = document.getElementById('trkHead');
+  if (hd) hd.innerHTML = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <span style="font-size:14px;font-weight:700;background:#eff6ff;color:#1e40af;border-radius:20px;padding:4px 12px;">${t.trucks > 1 ? `ขึ้นรถแล้ว ${on} / ${vis.length} ใบ (${t.trucks} คัน)` : `บนรถ ${on} / ${vis.length} ใบ`}</span>
+      <span style="font-size:13px;">${status}</span>
+      <span style="flex:1"></span>
+      <button class="btn btn-sm btn-outline-secondary" onclick="truckReset()"><i class="fa-solid fa-rotate-left me-1"></i>เอาลงทั้งหมด</button>
+      <button class="btn btn-sm btn-outline-primary" style="font-weight:700;" onclick="truckAuto()" title="จัดหีบในถาดตามที่เคยจัดบ่อย"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>จัดให้</button>
+      <button id="trkOk" class="btn btn-sm ${t.dirty || !t.base ? 'btn-success' : 'btn-outline-success'}" style="font-weight:700;" onclick="truckConfirm()"><i class="fa-solid fa-check me-1"></i>ยืนยันการจัด</button>
+    </div>
+    ${newCnt ? `<div style="margin-top:6px;background:#fef3c7;color:#92400e;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600;"><i class="fa-solid fa-bell me-1"></i>มีหีบมาใหม่ ${newCnt} ใบ ยังไม่ได้จัด (กล่องที่มีป้าย "ใหม่" ในถาด)</div>` : ''}`;
+  // ลูกค้า (ทุกคนที่มีหีบรอส่ง) — แตะเพื่อเอาออก/ใส่กลับ
+  const custs = [], seen = {};
+  t.boxes.forEach(b => { if (!seen[b.ck]) custs.push(seen[b.ck] = { ck: b.ck, name: b.cust, n: 0 }); seen[b.ck].n++; });
+  window._truckCusts = custs;
+  const cb = document.getElementById('trkCust');
+  if (cb) cb.innerHTML = `<div style="font-size:13px;font-weight:700;color:#475569;margin-bottom:4px;">ลูกค้าที่จะจัดขึ้นรถ <span style="font-weight:500;color:#94a3b8;">(แตะเพื่อเอาออก/ใส่กลับ)</span></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">${custs.map((c, i) => { const off = sk.has(c.ck);
+      return `<button type="button" onclick="truckToggleCust(${i})" style="border-radius:20px;padding:5px 12px;font-size:14px;font-weight:600;cursor:pointer;font-family:'Sarabun',sans-serif;${off ? 'background:#fff;color:#94a3b8;border:1.5px dashed #cbd5e1;text-decoration:line-through;' : 'background:#1e3a8a;color:#fff;border:1.5px solid #1e3a8a;'}"><i class="fa-regular ${off ? 'fa-square' : 'fa-square-check'} me-1"></i>${U.esc(c.name || '-')} <span style="opacity:.75;">(${c.n})</span></button>`; }).join('')}</div>`;
+  // นับตามชนิดหีบ: ขึ้นรถแล้ว / ทั้งหมด (เฉพาะลูกค้าที่เลือก) · ครบ = เขียว
+  const types = [], tm = {};
+  vis.forEach(b => { const x = tm[b.name] || (types.push(tm[b.name] = { name: b.name, n: 0, on: 0 }), tm[b.name]); x.n++; if (t.slots[b.id]) x.on++; });
+  const tb = document.getElementById('trkTypes');
+  if (tb) tb.innerHTML = !types.length ? '' : `<div style="font-size:13px;font-weight:700;color:#475569;margin-bottom:4px;">ชนิดหีบ (ขึ้นรถแล้ว / ทั้งหมด)</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">${types.map(x => { const full = x.on === x.n;
+      return `<span style="border-radius:8px;padding:4px 10px;font-size:14px;${full ? 'background:#dcfce7;color:#166534;border:1.5px solid #86efac;' : 'background:#f8fafc;color:#0f172a;border:1.5px solid #cbd5e1;'}">${U.esc(x.name)} <b>${x.on}/${x.n}</b>${full ? ' <i class="fa-solid fa-check"></i>' : ''}</span>`; }).join('')}</div>`;
+}
+function truckToggleCust(i) {
+  const t = window._truck, c = (window._truckCusts || [])[i]; if (!t || !c) return;
+  const sk = new Set(t.skip);
+  if (sk.has(c.ck)) sk.delete(c.ck);
+  else { sk.add(c.ck); t.boxes.forEach(b => { if (b.ck === c.ck) delete t.slots[b.id]; }); truckSettle(t.slots, t.trucks); }
+  t.skip = [...sk]; truckSave(t); truckPaint();
+}
+async function truckConfirm() {
+  const t = window._truck; if (!t) return;
+  const btn = document.getElementById('trkOk'); if (btn) btn.disabled = true;
+  const sk = new Set(t.skip), at = Date.now();
+  const value = { slots: t.slots, trucks: t.trucks, skip: t.skip, known: t.boxes.filter(b => !sk.has(b.ck)).map(b => b.id), at };
+  try { await withTimeout(DB.setSetting('truckPlan', value), 15000); }
+  catch (e) { if (btn) btn.disabled = false; U.toast('บันทึกไม่สำเร็จ — เช็คเน็ตแล้วกดยืนยันอีกครั้ง', 'error'); return; }
+  t.known = value.known; t.base = at; t.dirty = false; truckSave(t, false);
+  truckLearnRecord(t).catch(() => {});   // จำไว้ให้ปุ่มจัดให้ (ไม่รอ)
+  U.toast('✅ ยืนยันการจัดแล้ว — เปิดเครื่องอื่นจะเห็นแบบนี้');
+  if (window._currentPage === 'truck') truckPaint();
 }
 // แถบเลือกคัน: [คันที่ 1 (n)] [คันที่ 2 (n)] [+ เพิ่มรถ] [ลบคันนี้]
 function truckTabs() {
@@ -5596,13 +5682,14 @@ function truckRemove() {
 function truckPaint() {
   const st = document.getElementById('trkStage'), wrap = document.getElementById('trkWrap');
   const t = window._truck; if (!st || !wrap || !t) return;
-  truckTabs();
+  truckHeader(); truckTabs();
   const T = TRUCK, B = T.B, d = (T.C - B) / 2, pos = Object.fromEntries(truckSlots().map(s => [s.k, s]));
   // ย่อให้พอดีจอ แต่ไม่เล็กกว่า 0.8 (มือถือ: ตัวหนังสือในกล่องยังอ่านออก) → เกินจอ = เลื่อนซ้ายขวาได้
   const s = Math.max(0.8, Math.min(1, (wrap.clientWidth || T.W) / T.W));
   // ถาดหีบรอส่ง: เรียงเท่าความกว้างที่เห็นบนจอ (ไม่ต้องเลื่อนหา)
   const per = Math.max(1, Math.floor((Math.min(T.W, (wrap.clientWidth || T.W) / s) - 16) / (B + 8)));
-  const tray = t.boxes.filter(b => !t.slots[b.id]);
+  const sk = new Set(t.skip);
+  const tray = t.boxes.filter(b => !sk.has(b.ck) && !t.slots[b.id]);
   const here = t.boxes.filter(b => t.slots[b.id] && truckOf(t.slots[b.id]) === t.cur);   // อยู่คันที่เปิดดู (คันอื่นไม่โชว์)
   const trayTop = T.H + 34, H = trayTop + Math.max(1, Math.ceil(tray.length / per)) * (B + 8) + 10;
   st.style.cssText = `position:absolute;left:0;top:0;width:${T.W}px;height:${H}px;transform:scale(${s});transform-origin:0 0;user-select:none;-webkit-user-select:none;`;
@@ -5617,13 +5704,10 @@ function truckPaint() {
     <div style="position:absolute;left:0;right:0;top:${T.H + 6}px;bottom:0;background:#f1f5f9;border-top:1px solid #e5e7eb;border-radius:0 0 14px 14px;"></div>
     <div style="position:absolute;left:10px;top:${T.H + 10}px;font-size:13px;color:#64748b;font-weight:600;">หีบรอส่ง ${tray.length} ใบ — ลากขึ้นรถ</div>`
     + t.boxes.map((b, i) => { const w = where[b.id]; if (!w) return '';
-      return `<div class="trk-box" data-i="${i}" style="position:absolute;left:${w.x}px;top:${w.y}px;width:${B}px;height:${B}px;background:${U.esc(b.bg)};color:${U.esc(b.fg)};border:1.5px solid ${U.esc(b.fg)};border-radius:7px;box-sizing:border-box;padding:2px;touch-action:none;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;line-height:1.15;cursor:grab;overflow:hidden;font-family:'Sarabun',sans-serif;">
-        <div style="font-size:${truckMainSize(b.main)}px;font-weight:800;white-space:nowrap;">${U.esc(b.main)}</div>
-        ${b.sub ? `<div style="font-size:13px;white-space:nowrap;">${U.esc(b.sub)}</div>` : ''}
-        <div style="font-size:13px;white-space:nowrap;margin-top:1px;">${U.esc(b.cust)}</div></div>`; }).join('');
-  const n = t.boxes.length - tray.length;
-  const cnt = document.getElementById('trkCnt');
-  if (cnt) cnt.textContent = t.trucks > 1 ? `ขึ้นรถแล้ว ${n} / ${t.boxes.length} ใบ (${t.trucks} คัน)` : `บนรถ ${n} / ${t.boxes.length} ใบ`;
+      const isNew = t.known && !t.slots[b.id] && !t.known.includes(b.id);
+      return `<div class="trk-box" data-i="${i}" style="position:absolute;left:${w.x}px;top:${w.y}px;width:${B}px;height:${B}px;background:#fff;color:#0f172a;border:2px solid #475569;border-radius:7px;box-sizing:border-box;padding:2px;touch-action:none;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;line-height:1.15;cursor:grab;overflow:hidden;font-family:'Sarabun',sans-serif;">
+        ${isNew ? `<span style="position:absolute;top:0;right:0;background:#f59e0b;color:#fff;font-size:10px;font-weight:700;border-radius:0 4px 0 5px;padding:0 4px;line-height:14px;">ใหม่</span>` : ''}
+        ${truckLines(b).map(l => `<div style="font-size:${l.s}px;font-weight:${l.w};white-space:nowrap;">${U.esc(l.t)}</div>`).join('')}</div>`; }).join('');
   st.querySelectorAll('.trk-box').forEach(el => el.addEventListener('pointerdown', ev => truckDrag(ev, el, s)));
 }
 function truckDrag(ev, el, s) {
@@ -5667,8 +5751,85 @@ function truckDrop(b, x, y) {
   } else if (cy > T.H) {                                                              // ลงถาด = เอาลง
     k = null;
   } else k = old;                                                                     // ปล่อยตรงที่ว่างเปล่า = กลับที่เดิม
+  const before = JSON.stringify(t.slots);
   if (k) t.slots[b.id] = n + ':' + k; else delete t.slots[b.id];
+  truckSettle(t.slots, t.trucks);
+  truckSave(t, JSON.stringify(t.slots) !== before); truckPaint();
+}
+// ── ปุ่ม "จัดให้" (เจ้าของขอ 1 ธ.ค. 69: ให้เรียนรู้จากที่จัดทุกวัน) ──
+// ไม่ใช่ AI จริง: ทุกครั้งที่กดยืนยัน จำว่าหีบแต่ละชนิดอยู่คันไหน/ช่องไหน (วันละ 1 ชุด = ชุดยืนยันล่าสุดของวันนั้น เก็บ 60 วัน)
+// settings/truckLearn = { last: [{ d:'YYYY-MM-DD', p:[{ t:ชื่อหีบ, n:คัน, k:ช่อง }, ...] }] } + สำเนาในเครื่อง localStorage kl_truck_learn
+// จัดให้ = เฉพาะหีบในถาด (ที่วางไว้แล้วไม่ขยับ) → ชนิดนี้เคยไปช่องไหนบ่อย (วันใหม่ ๆ นับหนักกว่า) วางที่นั่น
+//          ชนิดที่ไม่เคยจัด/ช่องที่ชอบเต็ม = วางช่องว่างที่เหลือ (ชั้นล่างก่อน จากหน้ารถไปท้าย)
+function truckLearnLoad() {
+  if (window._truckLearn && Array.isArray(window._truckLearn.last)) return window._truckLearn;
+  try { const v = JSON.parse(localStorage.getItem('kl_truck_learn') || 'null'); if (v && Array.isArray(v.last)) return (window._truckLearn = v); } catch (e) {}
+  return { last: [] };
+}
+function truckLearnKeep(v) {
+  if (!v || !Array.isArray(v.last)) return;
+  window._truckLearn = v;
+  try { localStorage.setItem('kl_truck_learn', JSON.stringify(v)); } catch (e) {}
+}
+function truckDay() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+async function truckLearnRecord(t) {
+  const sk = new Set(t.skip);
+  const p = t.boxes.filter(b => !sk.has(b.ck) && t.slots[b.id]).map(b => ({ t: b.name, n: truckOf(t.slots[b.id]), k: truckKey(t.slots[b.id]) }));   // Firestore ห้าม array ซ้อน array
+  if (!p.length) return;
+  let cur = null, ok = false;
+  try { cur = await withTimeout(DB.getSetting('truckLearn'), 8000); ok = true; } catch (e) {}
+  if (!cur || !Array.isArray(cur.last)) cur = ok ? { last: [] } : truckLearnLoad();
+  const day = truckDay();
+  const v = { last: cur.last.filter(e => e && e.d && e.d !== day).concat([{ d: day, p }])
+    .sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0).slice(-60) };
+  truckLearnKeep(v);
+  // อ่านของเซิร์ฟเวอร์ไม่ได้ = ไม่เขียนทับ (กันประวัติที่เครื่องอื่นจำไว้หาย) · ครั้งหน้ากดยืนยันค่อยขึ้น
+  if (ok) { try { await DB.setSetting('truckLearn', v); } catch (e) { klNoteData({ err: 'truckLearn ' + (e && e.message || e) }); } }
+}
+function truckAuto() {
+  const t = window._truck; if (!t) return;
+  const T = TRUCK, sk = new Set(t.skip);
+  const tray = t.boxes.filter(b => !sk.has(b.ck) && !t.slots[b.id]);
+  if (!tray.length) { U.toast('ไม่มีหีบในถาดให้จัด'); return; }
+  const valid = new Set(truckSlots().map(s => s.k));
+  const hist = truckLearnLoad().last.slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  const score = {};
+  hist.forEach((e, i) => {
+    const w = Math.pow(0.93, hist.length - 1 - i);
+    (e.p || []).forEach(x => {
+      const name = x && x.t, n = x && x.n, k = x && x.k;
+      if (!name || !valid.has(k) || !(n >= 0 && n < 5)) return;
+      const m = score[name] || (score[name] = {}), kk = n + ':' + k;
+      m[kk] = (m[kk] || 0) + w;
+    });
+  });
+  const used = new Set(Object.values(t.slots)), done = new Set();
+  const cand = [];
+  tray.forEach(b => Object.entries(score[b.name] || {}).forEach(([kk, w]) => cand.push({ b, kk, w: truckOf(kk) < t.trucks ? w : w * 0.5 })));
+  cand.sort((a, b) => b.w - a.w);
+  let maxN = t.trucks - 1;
+  cand.forEach(c => {
+    if (done.has(c.b.id) || used.has(c.kk)) return;
+    t.slots[c.b.id] = c.kk; used.add(c.kk); done.add(c.b.id); maxN = Math.max(maxN, truckOf(c.kk));
+  });
+  const byHist = done.size;
+  t.trucks = Math.max(t.trucks, maxN + 1);
+  const order = [];
+  for (let n = 0; n < t.trucks; n++) {
+    for (let r = 0; r < T.ROWS; r++) for (let c = T.COLS - 1; c >= 0; c--) order.push(n + ':d' + c + '_' + r);
+    T.UNDER.forEach(c => order.push(n + ':u' + c));
+  }
+  let left = 0;
+  tray.forEach(b => {
+    if (done.has(b.id)) return;
+    const k = order.find(k => !used.has(k));
+    if (!k) { left++; return; }
+    t.slots[b.id] = k; used.add(k); done.add(b.id);
+  });
   truckSettle(t.slots, t.trucks); truckSave(t); truckPaint();
+  U.toast((hist.length ? `✨ จัดให้ ${done.size} ใบ (จำจากที่จัดไว้ ${hist.length} วัน${byHist < done.size ? ` · ${done.size - byHist} ใบไม่เคยจัด วางช่องว่างให้` : ''})`
+                       : `✨ ยังไม่มีประวัติ วางเรียงให้ก่อน ${done.size} ใบ — ลากแก้แล้วกดยืนยัน แอพจะจำไว้`)
+    + (left ? ` · รถเต็ม เหลือ ${left} ใบ (เพิ่มรถแล้วกดจัดให้อีกครั้ง)` : '') + ' — ตรวจแล้วกดยืนยัน');
 }
 function truckReset() {
   U_confirm('เอาหีบลงจากรถทุกคัน แล้วเริ่มจัดใหม่?', () => {
@@ -5845,9 +6006,7 @@ function printPendingOrders(ordersInput) {
     .bottom-row .type-sum{margin-top:0;flex-shrink:0;}
     .truck-box{flex:1;min-width:0;border:2px solid #cbd5e1;border-radius:8px;padding:6px 8px 4px;}
     .truck-title{font-weight:800;font-size:14px;color:#1e3a8a;}
-    .bottom-col{margin-top:auto;display:flex;flex-direction:column;gap:10px;}
-    .bottom-col .type-sum{margin-top:0;}
-    .truck-multi{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;}
+    .truck-one + .truck-one{border-top:1.5px dashed #cbd5e1;margin-top:6px;padding-top:4px;}
     .ts-head{background:#1e3a8a;color:#fff;padding:6px 14px;display:flex;justify-content:space-between;gap:24px;font-weight:800;font-size:15px;}
     .ts-grid{display:grid;grid-template-columns:max-content auto;}
     .ts-row{display:contents;}
@@ -5889,9 +6048,7 @@ function printPendingOrders(ordersInput) {
   </div>
   <div class="grid-wrap">${rows}</div>
   ${!truckSvgHtml ? typeSumHtml
-    : truckSvgHtml.includes('truck-multi')
-      ? `<div class="bottom-col"><div class="truck-box"><div class="truck-title">🚚 จัดขึ้นรถ</div>${truckSvgHtml}</div>${typeSumHtml}</div>`
-      : `<div class="bottom-row">${typeSumHtml}<div class="truck-box"><div class="truck-title">🚚 จัดขึ้นรถ</div>${truckSvgHtml}</div></div>`}
+    : `<div class="bottom-row">${typeSumHtml}<div class="truck-box"><div class="truck-title">🚚 จัดขึ้นรถ</div>${truckSvgHtml}</div></div>`}
   </div>
   <div class="no-print">
     <button onclick="window.print()" style="padding:10px 26px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;">🖨️ พิมพ์</button>
