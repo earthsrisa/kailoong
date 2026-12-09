@@ -2700,7 +2700,7 @@ function fabNewOrder() {
 // ── เวอร์ชันของโค้ดที่เครื่องนี้โหลดมาจริง ──
 // ใช้ดูว่าเครื่องได้โค้ดใหม่แล้วหรือยัง (ถ้าเลขไม่ตรงกับที่เพิ่งพุช = ยังใช้ของเก่าค้างอยู่)
 // ⚠️ ต้องเปลี่ยนพร้อมกับเลขใน sw.js ทุกครั้ง
-const APP_VERSION = 'v123';
+const APP_VERSION = 'v124';
 const APP_BUILD   = '12 ก.ย. 69';
 
 const PAGE_TITLES = { dashboard:'หน้าหลัก', orders:'ประวัติออเดอร์', invoices:'ใบเสร็จรับเงิน', customers:'ลูกค้า', products:'สินค้า', craftsmen:'จัดการช่างแต่ง', reports:'รายงาน', expenses:'รายจ่ายโรงงาน', settings:'ตั้งค่าร้าน', trash:'ถังขยะ', truck:'จัดขึ้นรถ' };
@@ -5429,27 +5429,39 @@ function confirmPrintSelect() {
 //  พิมพ์รายการรอส่ง = มีรูปรถที่จัดไว้ติดไปด้วย (ข้างกล่องสรุป หลายคันเรียงลงมา)
 //  ไม่คำนวณขนาดหีบ (เจ้าของบอก "จะจับลากเอง เหมือนเล่นเกม") · ช่องบนรถ 6 แถว × ซ้อน 3 ชั้น + ใต้ท้องรถ 2 ช่อง
 // ═══════════════════════════════════════
-const TRUCK = { W: 620, H: 364, C: 80, B: 76, X0: 34, COLS: 6, ROWS: 3, DECK: 254, UNDER: [4, 5] };
+const TRUCK = { H: 364, C: 80, B: 76, X0: 34, ROWS: 3, DECK: 254, CAB: 106, COLS: 6, UNDER: 2, MINCOLS: 4, MAXCOLS: 10, MAXUNDER: 6 };
+// ขนาดรถแต่ละคัน (เจ้าของขอ 9 ธ.ค. 69: เพิ่มแถว/ช่องใต้ท้องรถได้ ตั้งทีละคัน) · t.cfg[n] = { cols, under } ค่าเริ่ม 6 / 2
+// แถวนับจากท้ายรถ (แถว 0 = ท้ายสุด) · กระบะจริง = 2 แถวหน้าสุด ที่เหลือ = เหล็กต่อท้าย · ใต้ท้องรถ = under แถวหน้าสุด
+function truckCfg(t, n) {
+  const c = (t && t.cfg && t.cfg[n]) || {}, T = TRUCK;
+  const cols = Math.max(T.MINCOLS, Math.min(T.MAXCOLS, Math.round(Number(c.cols)) || T.COLS));
+  const u = Number(c.under);
+  const under = Math.max(0, Math.min(T.MAXUNDER, cols, Number.isFinite(u) && c.under !== undefined && c.under !== null ? Math.round(u) : T.UNDER));
+  return { cols, under };
+}
+const truckW = g => TRUCK.X0 + g.cols * TRUCK.C + TRUCK.CAB;
 // ช่อง: 'd<แถว>_<ชั้น>' บนรถ (ชั้น 0 = ล่างสุด) · 'u<แถว>' ใต้ท้องรถ
-function truckSlots() {
+function truckSlots(g) {
   const T = TRUCK, s = [];
-  for (let c = 0; c < T.COLS; c++) for (let r = 0; r < T.ROWS; r++)
+  g = g || { cols: T.COLS, under: T.UNDER };
+  for (let c = 0; c < g.cols; c++) for (let r = 0; r < T.ROWS; r++)
     s.push({ k: 'd' + c + '_' + r, x: T.X0 + c * T.C, y: T.DECK - T.C * (r + 1) });
-  T.UNDER.forEach(c => s.push({ k: 'u' + c, x: T.X0 + c * T.C, y: T.DECK + 14 }));
+  for (let c = g.cols - g.under; c < g.cols; c++) s.push({ k: 'u' + c, x: T.X0 + c * T.C, y: T.DECK + 14 });
   return s;
 }
 // รูปรถ (ไม่มีกล่อง) — ใช้ทั้งหน้าจัดรถและใบพิมพ์
-function truckBgSvgInner(cells) {
-  const T = TRUCK, bedX = T.X0 + T.UNDER[0] * T.C, bedR = T.X0 + T.COLS * T.C;
-  const cellSvg = cells ? truckSlots().map(s =>
+function truckBgSvgInner(cells, g) {
+  const T = TRUCK; g = g || { cols: T.COLS, under: T.UNDER };
+  const bedX = T.X0 + (g.cols - 2) * T.C, bedR = T.X0 + g.cols * T.C, ux = T.X0 + (g.cols - g.under) * T.C;
+  const cellSvg = cells ? truckSlots(g).map(s =>
     `<rect x="${s.x + 3}" y="${s.y + 3}" width="${T.C - 6}" height="${T.C - 6}" rx="6" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 4"/>`).join('') : '';
   return cellSvg
     + `<rect x="${T.X0}" y="${T.DECK}" width="${bedX - T.X0}" height="6" fill="#475569"/>`
     + `<rect x="${bedX}" y="${T.DECK}" width="${bedR - bedX}" height="12" fill="#475569"/>`
     + `<line x1="${T.X0}" y1="${T.DECK}" x2="${T.X0}" y2="${T.DECK - 22}" stroke="#475569" stroke-width="3"/>`
-    + `<text x="${T.X0 + 6}" y="${T.DECK + 24}" font-size="13" fill="#94a3b8">เหล็กต่อท้าย</text>`
-    + `<rect x="${bedX}" y="${T.DECK + 14}" width="${bedR - bedX}" height="${T.C}" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 4"/>`
-    + `<text x="${bedX + 4}" y="${T.DECK + 14 + T.C + 15}" font-size="12" fill="#94a3b8">ใต้ท้องรถ</text>`
+    + `<text x="${T.X0 + 6}" y="${T.DECK + (g.under && ux < T.X0 + 90 ? 14 + T.C + 30 : 24)}" font-size="13" fill="#94a3b8">เหล็กต่อท้าย</text>`
+    + (g.under ? `<rect x="${ux}" y="${T.DECK + 14}" width="${bedR - ux}" height="${T.C}" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 4"/>`
+      + `<text x="${ux + 4}" y="${T.DECK + 14 + T.C + 15}" font-size="12" fill="#94a3b8">ใต้ท้องรถ</text>` : '')
     + `<path d="M${bedR} 176 L${bedR + 46} 176 L${bedR + 72} 220 L${bedR + 98} 224 L${bedR + 98} 334 L${bedR} 334 Z" fill="none" stroke="#475569" stroke-width="2.5"/>`
     + `<path d="M${bedR + 8} 184 L${bedR + 41} 184 L${bedR + 62} 220 L${bedR + 8} 220 Z" fill="none" stroke="#94a3b8" stroke-width="1.5"/>`
     + `<circle cx="${bedR + 58}" cy="342" r="18" fill="#fff" stroke="#475569" stroke-width="3.5"/>`
@@ -5483,8 +5495,8 @@ function truckBoxesFrom(orders, pmap) {
   const first = {}; out.forEach((b, i) => { if (first[b.name] === undefined) first[b.name] = i; });
   return out.map((b, i) => [b, i]).sort((a, b) => (first[a[0].name] - first[b[0].name]) || (a[1] - b[1])).map(x => x[0]);
 }
-// ที่เก็บในเครื่อง localStorage kl_truck = { slots, trucks, skip, known, base, dirty }
-//   slots[id] = '<คัน>:<ช่อง>' (คัน 0 = คันที่ 1 · รุ่นแรกไม่มี '<คัน>:' = คันที่ 1) · skip = ลูกค้า (ck) ที่ไม่จัดรอบนี้
+// ที่เก็บในเครื่อง localStorage kl_truck = { slots, trucks, cfg, skip, known, base, dirty }
+//   slots[id] = '<คัน>:<ช่อง>' (คัน 0 = คันที่ 1 · รุ่นแรกไม่มี '<คัน>:' = คันที่ 1) · cfg[n] = ขนาดรถคันนั้น · skip = ลูกค้า (ck) ที่ไม่จัดรอบนี้
 //   known = id หีบตอนกดยืนยัน (ไม่อยู่ในนี้ = หีบมาใหม่) · base = เวลายืนยันที่เครื่องนี้ถืออยู่ · dirty = แก้แล้วยังไม่ยืนยัน
 // กด "ยืนยันการจัด" = บันทึก settings/truckPlan → เครื่องอื่นเปิดมา (ตอนเปิดแอพ/เปิดหน้านี้) เห็นแบบเดียวกัน
 // เซิร์ฟเวอร์ยืนยันใหม่กว่า base ของเครื่องนี้ = ใช้ของเซิร์ฟเวอร์ (ทับที่แก้ค้างไว้ในเครื่องนี้)
@@ -5492,27 +5504,27 @@ function truckLoad() {
   let v = {}; try { v = JSON.parse(localStorage.getItem('kl_truck') || '{}') || {}; } catch (e) {}
   const slots = {};
   Object.entries(v.slots || {}).forEach(([id, k]) => { k = String(k); slots[id] = k.includes(':') ? k : '0:' + k; });
-  return { slots, trucks: Math.max(1, Number(v.trucks) || 1),
+  return { slots, trucks: Math.max(1, Number(v.trucks) || 1), cfg: Array.isArray(v.cfg) ? v.cfg : [],
            skip: Array.isArray(v.skip) ? v.skip.map(String) : [],
            known: Array.isArray(v.known) ? v.known : null, base: Number(v.base) || 0, dirty: !!v.dirty };
 }
 function truckSave(t, dirty = true) {
   if (dirty) t.dirty = true;
-  try { localStorage.setItem('kl_truck', JSON.stringify({ slots: t.slots, trucks: t.trucks, skip: t.skip || [],
+  try { localStorage.setItem('kl_truck', JSON.stringify({ slots: t.slots, trucks: t.trucks, cfg: t.cfg || [], skip: t.skip || [],
     known: t.known || null, base: t.base || 0, dirty: !!t.dirty, at: Date.now() })); } catch (e) {}
 }
 function truckAdoptServer(v) {
   if (!v || typeof v !== 'object' || !(Number(v.at) > 0)) return false;
   if (Number(v.at) <= truckLoad().base) return false;
-  truckSave({ slots: v.slots || {}, trucks: Math.max(1, Number(v.trucks) || 1), skip: Array.isArray(v.skip) ? v.skip : [],
-              known: Array.isArray(v.known) ? v.known : [], base: Number(v.at), dirty: false }, false);
+  truckSave({ slots: v.slots || {}, trucks: Math.max(1, Number(v.trucks) || 1), cfg: Array.isArray(v.cfg) ? v.cfg : [],
+              skip: Array.isArray(v.skip) ? v.skip : [], known: Array.isArray(v.known) ? v.known : [], base: Number(v.at), dirty: false }, false);
   return true;
 }
 const truckOf = v => +String(v).split(':')[0];
 const truckKey = v => String(v).split(':')[1];
 // ชั้นบนที่ข้างล่างว่าง → ตกลงมา (เหมือนของจริง ไม่ลอย) · ทำทีละคัน
 function truckSettle(slots, trucks) {
-  for (let n = 0; n < trucks; n++) for (let c = 0; c < TRUCK.COLS; c++) {
+  for (let n = 0; n < trucks; n++) for (let c = 0; c < TRUCK.MAXCOLS; c++) {
     const ids = Object.keys(slots).filter(id => String(slots[id]).startsWith(n + ':d' + c + '_'))
       .sort((a, b) => +slots[a].split('_')[1] - +slots[b].split('_')[1]);
     ids.forEach((id, r) => { slots[id] = n + ':d' + c + '_' + r; });
@@ -5543,21 +5555,21 @@ function truckBoxSvg(b, x, y) {
 function truckPrintSvg() {
   const orders = window._allOrdersCache || (DB._cache.orders && DB._cache.orders.data) || [];
   const boxes = truckBoxesFrom(orders, window._allProductsCache || {});
-  const { slots, trucks, skip } = truckLoad(), pos = Object.fromEntries(truckSlots().map(s => [s.k, s]));
-  const sk = new Set(skip), d = (TRUCK.C - TRUCK.B) / 2;
+  const t = truckLoad(), sk = new Set(t.skip), d = (TRUCK.C - TRUCK.B) / 2;
   const used = [];
-  for (let n = 0; n < trucks; n++) {
-    const placed = boxes.filter(b => !sk.has(b.ck) && slots[b.id] && truckOf(slots[b.id]) === n && pos[truckKey(slots[b.id])]);
-    if (placed.length) used.push({ n, placed });
+  for (let n = 0; n < t.trucks; n++) {
+    const g = truckCfg(t, n), pos = Object.fromEntries(truckSlots(g).map(s => [s.k, s]));
+    const placed = boxes.filter(b => !sk.has(b.ck) && t.slots[b.id] && truckOf(t.slots[b.id]) === n && pos[truckKey(t.slots[b.id])]);
+    if (placed.length) used.push({ n, g, pos, placed });
   }
   if (!used.length) return '';
-  return used.map(({ n, placed }) => {
-    const y0 = Math.max(0, Math.min(150, Math.min(...placed.map(b => pos[truckKey(slots[b.id])].y)) - 4));
+  return used.map(({ n, g, pos, placed }) => {
+    const y0 = Math.max(0, Math.min(150, Math.min(...placed.map(b => pos[truckKey(t.slots[b.id])].y)) - 4));
     return `<div class="truck-one">`
       + (used.length > 1 || n > 0 ? `<div style="font-size:13px;font-weight:800;color:#334155;">คันที่ ${n + 1} · ${placed.length} ใบ</div>` : '')
-      + `<svg viewBox="0 ${y0} ${TRUCK.W} ${TRUCK.H + 20 - y0}" style="width:100%;height:auto;display:block;font-family:'Sarabun',sans-serif;">`
-      + truckBgSvgInner(false)
-      + placed.map(b => { const s = pos[truckKey(slots[b.id])]; return truckBoxSvg(b, s.x + d, s.y + d); }).join('')
+      + `<svg viewBox="0 ${y0} ${truckW(g)} ${TRUCK.H + 20 - y0}" style="width:100%;height:auto;display:block;font-family:'Sarabun',sans-serif;">`
+      + truckBgSvgInner(false, g)
+      + placed.map(b => { const s = pos[truckKey(t.slots[b.id])]; return truckBoxSvg(b, s.x + d, s.y + d); }).join('')
       + `</svg></div>`;
   }).join('');
 }
@@ -5571,22 +5583,25 @@ async function renderTruck(el) {
   const boxes = truckBoxesFrom(orders, pmap);
   // ทิ้งกล่องที่ไม่มีแล้ว (ส่งไปแล้ว/ลบออเดอร์) / ลูกค้าที่ติ๊กออก — ทุกเครื่องทิ้งเหมือนกัน ไม่นับว่า "แก้"
   const saved = truckLoad(), sk = new Set(saved.skip);
-  const ids = new Set(boxes.filter(b => !sk.has(b.ck)).map(b => b.id)), valid = new Set(truckSlots().map(s => s.k)), slots = {};
+  const ids = new Set(boxes.filter(b => !sk.has(b.ck)).map(b => b.id)), slots = {};
+  const valid = []; for (let n = 0; n < saved.trucks; n++) valid.push(new Set(truckSlots(truckCfg(saved, n)).map(s => s.k)));
   Object.entries(saved.slots).forEach(([id, v]) => {
-    if (ids.has(id) && valid.has(truckKey(v)) && truckOf(v) < saved.trucks) slots[id] = v;
+    const n = truckOf(v);
+    if (ids.has(id) && n < saved.trucks && valid[n].has(truckKey(v))) slots[id] = v;
   });
-  const t = { boxes, slots, trucks: saved.trucks, skip: saved.skip, known: saved.known, base: saved.base, dirty: saved.dirty,
+  const t = { boxes, slots, trucks: saved.trucks, cfg: saved.cfg, skip: saved.skip, known: saved.known, base: saved.base, dirty: saved.dirty,
               cur: Math.min(window._truck && window._truck.cur || 0, saved.trucks - 1) };
   truckSettle(t.slots, t.trucks); truckSave(t, false);
   window._truck = t;
   el.innerHTML = `
     <div id="trkHead" style="margin-bottom:8px;"></div>
-    <div style="font-size:13px;color:#6b7280;margin-bottom:8px;">ลากหีบขึ้นรถ ปล่อยแล้วเข้าช่องเอง · ลากออกนอกรถ = เอาลง · จัดเสร็จกด <b>ยืนยันการจัด</b> เครื่องอื่นจะเห็นแบบเดียวกัน · พิมพ์รายการรอส่ง (หน้าหลัก) จะมีรูปรถติดไปด้วย</div>
+    <div style="font-size:13px;color:#6b7280;margin-bottom:8px;">ลากหีบขึ้นรถ ปล่อยแล้วเข้าช่องเอง · <b>ปล่อยทับหีบใบไหน = สลับที่กัน</b> · ลากออกนอกรถ = เอาลง · จัดเสร็จกด <b>ยืนยันการจัด</b> เครื่องอื่นจะเห็นแบบเดียวกัน · พิมพ์รายการรอส่ง (หน้าหลัก) จะมีรูปรถติดไปด้วย</div>
     ${boxes.length ? '' : '<div class="empty-state"><i class="fa-solid fa-truck"></i><p>ไม่มีหีบรอส่ง</p></div>'}
     <div id="trkCust" style="margin-bottom:8px;${boxes.length ? '' : 'display:none;'}"></div>
     <div id="trkTypes" style="margin-bottom:10px;${boxes.length ? '' : 'display:none;'}"></div>
-    <div id="trkTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;${boxes.length ? '' : 'display:none;'}"></div>
-    <div id="trkWrap" style="width:100%;max-width:${TRUCK.W}px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;${boxes.length ? '' : 'display:none;'}"><div id="trkSizer" style="position:relative;overflow:hidden;"><div id="trkStage"></div></div></div>`;
+    <div id="trkTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;${boxes.length ? '' : 'display:none;'}"></div>
+    <div id="trkSize" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:14px;${boxes.length ? '' : 'display:none;'}"></div>
+    <div id="trkWrap" style="width:100%;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;${boxes.length ? '' : 'display:none;'}"><div id="trkSizer" style="position:relative;overflow:hidden;"><div id="trkStage"></div></div></div>`;
   truckPaint();
 }
 // หัวหน้า: นับบนรถ + สถานะยืนยัน + ปุ่ม / หีบมาใหม่ / เลือกลูกค้า / นับตามชนิดหีบ (ขึ้นรถแล้ว/ทั้งหมด)
@@ -5636,7 +5651,8 @@ async function truckConfirm() {
   const t = window._truck; if (!t) return;
   const btn = document.getElementById('trkOk'); if (btn) btn.disabled = true;
   const sk = new Set(t.skip), at = Date.now();
-  const value = { slots: t.slots, trucks: t.trucks, skip: t.skip, known: t.boxes.filter(b => !sk.has(b.ck)).map(b => b.id), at };
+  const value = { slots: t.slots, trucks: t.trucks, cfg: (t.cfg || []).slice(0, t.trucks).map(x => x || null), skip: t.skip,
+                  known: t.boxes.filter(b => !sk.has(b.ck)).map(b => b.id), at };
   try { await withTimeout(DB.setSetting('truckPlan', value), 15000); }
   catch (e) { if (btn) btn.disabled = false; U.toast('บันทึกไม่สำเร็จ — เช็คเน็ตแล้วกดยืนยันอีกครั้ง', 'error'); return; }
   t.known = value.known; t.base = at; t.dirty = false; truckSave(t, false);
@@ -5656,6 +5672,45 @@ function truckTabs() {
   h += `<button type="button" onclick="truckAdd()" style="border-radius:10px;padding:7px 12px;font-size:14px;font-weight:700;cursor:pointer;background:#f0fdf4;color:#15803d;border:2px dashed #86efac;font-family:'Sarabun',sans-serif;"><i class="fa-solid fa-plus me-1"></i>เพิ่มรถ</button>`;
   if (t.trucks > 1) h += `<button type="button" onclick="truckRemove()" style="border-radius:10px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;background:#fff;color:#b91c1c;border:1.5px solid #fecaca;font-family:'Sarabun',sans-serif;"><i class="fa-solid fa-trash-can me-1"></i>ลบคันที่ ${t.cur + 1}</button>`;
   box.innerHTML = h;
+  // ขนาดคันที่เปิดดู: จำนวนแถว / ช่องใต้ท้องรถ (ปุ่ม − +)
+  const sz = document.getElementById('trkSize'); if (!sz) return;
+  const g = truckCfg(t, t.cur), T = TRUCK;
+  const pm = (what, val, min, max) => {
+    const b = (d, dis, ic) => `<button type="button" ${dis ? 'disabled' : ''} onclick="truckResize('${what}',${d})" style="width:32px;height:32px;border-radius:8px;border:1.5px solid #cbd5e1;background:${dis ? '#f1f5f9' : '#fff'};color:${dis ? '#cbd5e1' : '#1e3a8a'};font-weight:800;cursor:${dis ? 'default' : 'pointer'};"><i class="fa-solid ${ic}"></i></button>`;
+    return b(-1, val <= min, 'fa-minus') + `<b style="min-width:22px;text-align:center;display:inline-block;">${val}</b>` + b(1, val >= max, 'fa-plus');
+  };
+  sz.innerHTML = `<span style="color:#475569;font-weight:700;">ขนาดคันที่ ${t.cur + 1}:</span>
+    <span style="display:inline-flex;align-items:center;gap:5px;">แถวบนรถ ${pm('cols', g.cols, T.MINCOLS, T.MAXCOLS)}</span>
+    <span style="display:inline-flex;align-items:center;gap:5px;">ใต้ท้องรถ ${pm('under', g.under, 0, Math.min(T.MAXUNDER, g.cols))}</span>`;
+}
+// เปลี่ยนขนาดคันที่เปิดดู · แถวเพิ่ม/ลด = ที่ท้ายรถ (หน้ารถอยู่ที่เดิม) → เลขแถวของหีบบนคันนี้เลื่อนตาม
+// ช่องที่หายไป (แถวท้ายสุด / ใต้ท้องรถ) มีหีบอยู่ = ถามก่อน แล้วหีบกลับลงถาด
+function truckResize(what, d) {
+  const t = window._truck; if (!t) return;
+  const n = t.cur, g = truckCfg(t, n), T = TRUCK;
+  const ng = { cols: g.cols, under: g.under };
+  if (what === 'cols') ng.cols = Math.max(T.MINCOLS, Math.min(T.MAXCOLS, g.cols + d));
+  else ng.under = Math.max(0, Math.min(T.MAXUNDER, g.cols, g.under + d));
+  if (ng.cols === g.cols && ng.under === g.under) return;
+  ng.under = Math.min(ng.under, ng.cols);
+  const shift = ng.cols - g.cols;
+  const valid = new Set(truckSlots(ng).map(s => s.k)), moved = {}, drop = [];
+  Object.keys(t.slots).forEach(id => {
+    if (truckOf(t.slots[id]) !== n) return;
+    const k = truckKey(t.slots[id]);
+    const m = k.match(/^d(\d+)_(\d+)$/), u = k.match(/^u(\d+)$/);
+    const nk = m ? 'd' + (+m[1] + shift) + '_' + m[2] : u ? 'u' + (+u[1] + shift) : null;
+    if (nk && valid.has(nk)) moved[id] = n + ':' + nk; else drop.push(id);
+  });
+  const go = () => {
+    Object.assign(t.slots, moved); drop.forEach(id => delete t.slots[id]);
+    t.cfg = (t.cfg || []).slice(); while (t.cfg.length < t.trucks) t.cfg.push(null);
+    t.cfg[n] = ng;
+    truckSettle(t.slots, t.trucks); truckSave(t); truckPaint();
+  };
+  if (!drop.length) return go();
+  U_confirm(`ช่องที่ลดลงมีหีบอยู่ ${drop.length} ใบ — หีบจะกลับไปรอในถาด`, go,
+    { title: 'ลดช่องบนรถ', yesLabel: 'ลดช่อง', yesCls: 'btn-warning', icon: 'fa-truck', iconColor: '#d97706' });
 }
 function truckPick(n) { const t = window._truck; if (!t) return; t.cur = n; truckPaint(); }
 function truckAdd() {
@@ -5663,7 +5718,7 @@ function truckAdd() {
   if (t.trucks >= 5) { U.toast('ได้สูงสุด 5 คัน'); return; }
   t.trucks++; t.cur = t.trucks - 1; truckSave(t); truckPaint();
 }
-// ลบคันที่เลือก → หีบบนคันนั้นกลับลงถาด · คันหลัง ๆ เลื่อนเลขขึ้นมา
+// ลบคันที่เลือก → หีบบนคันนั้นกลับลงถาด · คันหลัง ๆ เลื่อนเลขขึ้นมา (ขนาดรถเลื่อนตาม)
 function truckRemove() {
   const t = window._truck; if (!t || t.trucks <= 1) return;
   const n = t.cur, cnt = Object.values(t.slots).filter(v => truckOf(v) === n).length;
@@ -5673,6 +5728,7 @@ function truckRemove() {
       if (m === n) delete t.slots[id];
       else if (m > n) t.slots[id] = (m - 1) + ':' + truckKey(t.slots[id]);
     });
+    t.cfg = (t.cfg || []).slice(); t.cfg.splice(n, 1);
     t.trucks--; t.cur = Math.max(0, Math.min(n, t.trucks - 1)); truckSave(t); truckPaint();
   };
   if (!cnt) return go();
@@ -5683,23 +5739,25 @@ function truckPaint() {
   const st = document.getElementById('trkStage'), wrap = document.getElementById('trkWrap');
   const t = window._truck; if (!st || !wrap || !t) return;
   truckHeader(); truckTabs();
-  const T = TRUCK, B = T.B, d = (T.C - B) / 2, pos = Object.fromEntries(truckSlots().map(s => [s.k, s]));
+  const T = TRUCK, B = T.B, d = (T.C - B) / 2, g = truckCfg(t, t.cur), W = truckW(g);
+  const pos = Object.fromEntries(truckSlots(g).map(s => [s.k, s]));
+  wrap.style.maxWidth = W + 'px';
   // ย่อให้พอดีจอ แต่ไม่เล็กกว่า 0.8 (มือถือ: ตัวหนังสือในกล่องยังอ่านออก) → เกินจอ = เลื่อนซ้ายขวาได้
-  const s = Math.max(0.8, Math.min(1, (wrap.clientWidth || T.W) / T.W));
+  const s = Math.max(0.8, Math.min(1, (wrap.clientWidth || W) / W));
   // ถาดหีบรอส่ง: เรียงเท่าความกว้างที่เห็นบนจอ (ไม่ต้องเลื่อนหา)
-  const per = Math.max(1, Math.floor((Math.min(T.W, (wrap.clientWidth || T.W) / s) - 16) / (B + 8)));
+  const per = Math.max(1, Math.floor((Math.min(W, (wrap.clientWidth || W) / s) - 16) / (B + 8)));
   const sk = new Set(t.skip);
   const tray = t.boxes.filter(b => !sk.has(b.ck) && !t.slots[b.id]);
   const here = t.boxes.filter(b => t.slots[b.id] && truckOf(t.slots[b.id]) === t.cur);   // อยู่คันที่เปิดดู (คันอื่นไม่โชว์)
   const trayTop = T.H + 34, H = trayTop + Math.max(1, Math.ceil(tray.length / per)) * (B + 8) + 10;
-  st.style.cssText = `position:absolute;left:0;top:0;width:${T.W}px;height:${H}px;transform:scale(${s});transform-origin:0 0;user-select:none;-webkit-user-select:none;`;
+  st.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;transform:scale(${s});transform-origin:0 0;user-select:none;-webkit-user-select:none;`;
   const sz = document.getElementById('trkSizer');
-  if (sz) { sz.style.width = Math.ceil(T.W * s) + 'px'; sz.style.height = Math.ceil(H * s) + 'px'; }
+  if (sz) { sz.style.width = Math.ceil(W * s) + 'px'; sz.style.height = Math.ceil(H * s) + 'px'; }
   const where = {};
   tray.forEach((b, i) => { where[b.id] = { x: 8 + (i % per) * (B + 8), y: trayTop + Math.floor(i / per) * (B + 8) }; });
   here.forEach(b => { const p = pos[truckKey(t.slots[b.id])]; if (p) where[b.id] = { x: p.x + d, y: p.y + d }; });
   st.innerHTML = `<div style="position:absolute;inset:0;border:1px solid #e5e7eb;border-radius:14px;background:#fff;"></div>
-    <svg viewBox="0 0 ${T.W} ${T.H + 20}" width="${T.W}" height="${T.H + 20}" style="position:absolute;left:0;top:0;font-family:'Sarabun',sans-serif;">${truckBgSvgInner(true)}</svg>
+    <svg viewBox="0 0 ${W} ${T.H + 20}" width="${W}" height="${T.H + 20}" style="position:absolute;left:0;top:0;font-family:'Sarabun',sans-serif;">${truckBgSvgInner(true, g)}</svg>
     ${t.trucks > 1 ? `<div style="position:absolute;left:10px;top:8px;font-size:15px;font-weight:800;color:#1e3a8a;">คันที่ ${t.cur + 1}</div>` : ''}
     <div style="position:absolute;left:0;right:0;top:${T.H + 6}px;bottom:0;background:#f1f5f9;border-top:1px solid #e5e7eb;border-radius:0 0 14px 14px;"></div>
     <div style="position:absolute;left:10px;top:${T.H + 10}px;font-size:13px;color:#64748b;font-weight:600;">หีบรอส่ง ${tray.length} ใบ — ลากขึ้นรถ</div>`
@@ -5710,55 +5768,69 @@ function truckPaint() {
         ${truckLines(b).map(l => `<div style="font-size:${l.s}px;font-weight:${l.w};white-space:nowrap;">${U.esc(l.t)}</div>`).join('')}</div>`; }).join('');
   st.querySelectorAll('.trk-box').forEach(el => el.addEventListener('pointerdown', ev => truckDrag(ev, el, s)));
 }
+// ช่องที่จะลงถ้าปล่อยตรงนี้ (คันที่เปิดดู) → { k, other } · other = หีบที่อยู่ช่องนั้น (จะสลับที่กัน)
+function truckTarget(b, x, y) {
+  const T = TRUCK, t = window._truck, n = t.cur, g = truckCfg(t, n), oldV = t.slots[b.id];
+  const old = oldV && truckOf(oldV) === n ? truckKey(oldV) : null;
+  const cx = x + T.B / 2, cy = y + T.B / 2, c = Math.floor((cx - T.X0) / T.C);
+  const who = k => Object.keys(t.slots).find(id => id !== b.id && t.slots[id] === n + ':' + k) || null;
+  if (cy > T.DECK + 14 && cy < T.DECK + 14 + T.C && c >= g.cols - g.under && c < g.cols) {     // ใต้ท้องรถ
+    return { k: 'u' + c, other: who('u' + c) };
+  }
+  if (cy < T.DECK + 6 && c >= 0 && c < g.cols) {                                                 // บนรถ
+    const r = Math.floor((T.DECK - cy) / T.C);
+    if (r >= 0 && r < T.ROWS) { const o = who('d' + c + '_' + r); if (o) return { k: 'd' + c + '_' + r, other: o }; }   // ทับหีบ = สลับ
+    if (old && old.startsWith('d' + c + '_')) return { k: old, other: null };                    // วางกลับแถวเดิม
+    let rr = 0; while (rr < T.ROWS && who('d' + c + '_' + rr)) rr++;                             // ที่ว่าง = ชั้นล่างสุดที่ว่าง
+    return rr < T.ROWS ? { k: 'd' + c + '_' + rr, other: null } : { k: old, other: null, full: true };
+  }
+  if (cy > T.H) return { k: null, other: null };                                                  // ลงถาด = เอาลง
+  return { k: old, other: null };                                                                 // ปล่อยตรงที่ว่างเปล่า = กลับที่เดิม
+}
 function truckDrag(ev, el, s) {
   ev.preventDefault();
   const t = window._truck, b = t.boxes[+el.dataset.i], st = document.getElementById('trkStage');
   el.setPointerCapture && el.setPointerCapture(ev.pointerId);
   el.style.zIndex = 50; el.style.boxShadow = '0 6px 16px rgba(0,0,0,.25)';
-  const wrap = document.getElementById('trkWrap');
+  const wrap = document.getElementById('trkWrap'), W = truckW(truckCfg(t, t.cur));
   let r = st.getBoundingClientRect();
   const x0 = parseFloat(el.style.left), y0 = parseFloat(el.style.top);
   const ox = (ev.clientX - r.left) / s - x0, oy = (ev.clientY - r.top) / s - y0;
-  let x = x0, y = y0;
+  let x = x0, y = y0, hl = null;
+  const mark = on => { if (hl) { hl.style.outline = ''; hl = null; } if (on) { hl = on; hl.style.outline = '3px solid #f59e0b'; } };
   const mv = e => {
     // ลากไปชิดขอบจอ → เลื่อนรูปรถตาม (มือถือเห็นรถไม่ครบคัน)
     const wr = wrap.getBoundingClientRect();
     if (e.clientX > wr.right - 30) wrap.scrollLeft += 10; else if (e.clientX < wr.left + 30) wrap.scrollLeft -= 10;
     r = st.getBoundingClientRect();
-    x = Math.max(0, Math.min(TRUCK.W - TRUCK.B, (e.clientX - r.left) / s - ox));
+    x = Math.max(0, Math.min(W - TRUCK.B, (e.clientX - r.left) / s - ox));
     y = Math.max(0, (e.clientY - r.top) / s - oy);
     el.style.left = x + 'px'; el.style.top = y + 'px';
+    // หีบที่จะสลับด้วย = ขอบส้ม
+    const tg = truckTarget(b, x, y), oi = tg.other ? t.boxes.findIndex(z => z.id === tg.other) : -1;
+    mark(oi >= 0 ? st.querySelector('.trk-box[data-i="' + oi + '"]') : null);
   };
   const up = () => {
     el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
-    truckDrop(b, x, y);
+    mark(null); truckDrop(b, x, y);
   };
   el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
 }
-// วางลงคันที่เปิดดูอยู่ (t.cur) · กล่องที่ลากมาได้มีแค่จากถาดหรือคันนี้ (คันอื่นไม่โชว์)
+// วางลงคันที่เปิดดูอยู่ (t.cur) · ปล่อยทับหีบใบอื่น = สลับที่กัน (เจ้าของขอ 9 ธ.ค. 69 — แก้กลางรถไม่ต้องยกท้ายลงก่อน)
+//   หีบที่โดนทับไปอยู่ที่เดิมของใบที่ลากมา (มาจากถาด = ใบนั้นกลับลงถาด)
 function truckDrop(b, x, y) {
-  const T = TRUCK, t = window._truck, n = t.cur, oldV = t.slots[b.id];
-  const old = oldV && truckOf(oldV) === n ? truckKey(oldV) : null;
-  const cx = x + T.B / 2, cy = y + T.B / 2, c = Math.floor((cx - T.X0) / T.C);
-  const taken = k => Object.keys(t.slots).some(id => id !== b.id && t.slots[id] === n + ':' + k);
-  let k = null;
-  if (cy > T.DECK + 14 && cy < T.DECK + 14 + T.C && T.UNDER.includes(c)) {          // ใต้ท้องรถ
-    k = taken('u' + c) ? old : 'u' + c;
-  } else if (cy < T.DECK + 6 && c >= 0 && c < T.COLS) {                              // บนรถ → ชั้นล่างสุดที่ว่าง
-    if (old && old.startsWith('d' + c + '_')) k = old;                                // วางกลับแถวเดิม
-    else { let r = 0; while (r < T.ROWS && taken('d' + c + '_' + r)) r++; k = r < T.ROWS ? 'd' + c + '_' + r : old; }
-    if (!k) U.toast('แถวนี้เต็มแล้ว (ซ้อนได้ ' + T.ROWS + ' ชั้น)');
-  } else if (cy > T.H) {                                                              // ลงถาด = เอาลง
-    k = null;
-  } else k = old;                                                                     // ปล่อยตรงที่ว่างเปล่า = กลับที่เดิม
-  const before = JSON.stringify(t.slots);
-  if (k) t.slots[b.id] = n + ':' + k; else delete t.slots[b.id];
+  const t = window._truck, n = t.cur, oldV = t.slots[b.id], before = JSON.stringify(t.slots);
+  const tg = truckTarget(b, x, y);
+  if (tg.full) U.toast('แถวนี้เต็มแล้ว — ปล่อยทับหีบใบไหนเพื่อสลับที่ได้');
+  if (tg.other) { if (oldV) t.slots[tg.other] = oldV; else delete t.slots[tg.other]; }
+  if (tg.k) t.slots[b.id] = n + ':' + tg.k; else delete t.slots[b.id];
   truckSettle(t.slots, t.trucks);
   truckSave(t, JSON.stringify(t.slots) !== before); truckPaint();
 }
 // ── ปุ่ม "จัดให้" (เจ้าของขอ 1 ธ.ค. 69: ให้เรียนรู้จากที่จัดทุกวัน) ──
 // ไม่ใช่ AI จริง: ทุกครั้งที่กดยืนยัน จำว่าหีบแต่ละชนิดอยู่คันไหน/ช่องไหน (วันละ 1 ชุด = ชุดยืนยันล่าสุดของวันนั้น เก็บ 60 วัน)
-// settings/truckLearn = { last: [{ d:'YYYY-MM-DD', p:[{ t:ชื่อหีบ, n:คัน, k:ช่อง }, ...] }] } + สำเนาในเครื่อง localStorage kl_truck_learn
+// settings/truckLearn = { last: [{ d:'YYYY-MM-DD', p:[{ t:ชื่อหีบ, n:คัน, k:ช่อง, f:1 }, ...] }] } + สำเนาในเครื่อง localStorage kl_truck_learn
+//   f:1 = k นับแถวจากหน้ารถ (แถว 0 = ติดหัวรถ — รถแต่ละคันยาวไม่เท่ากันได้) · ไม่มี f = ชุดเก่าก่อน 9 ธ.ค. 69 นับจากท้ายรถยาว 6 แถว
 // จัดให้ = เฉพาะหีบในถาด (ที่วางไว้แล้วไม่ขยับ) → ชนิดนี้เคยไปช่องไหนบ่อย (วันใหม่ ๆ นับหนักกว่า) วางที่นั่น
 //          ชนิดที่ไม่เคยจัด/ช่องที่ชอบเต็ม = วางช่องว่างที่เหลือ (ชั้นล่างก่อน จากหน้ารถไปท้าย)
 function truckLearnLoad() {
@@ -5772,9 +5844,17 @@ function truckLearnKeep(v) {
   try { localStorage.setItem('kl_truck_learn', JSON.stringify(v)); } catch (e) {}
 }
 function truckDay() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+// ช่องนับจากท้าย ↔ นับจากหน้า (cols = จำนวนแถวของคันนั้น) · ใช้กลับไปกลับมาได้
+function truckFlipKey(k, cols) {
+  const m = String(k).match(/^d(\d+)_(\d+)$/), u = String(k).match(/^u(\d+)$/);
+  return m ? 'd' + (cols - 1 - +m[1]) + '_' + m[2] : u ? 'u' + (cols - 1 - +u[1]) : null;
+}
 async function truckLearnRecord(t) {
   const sk = new Set(t.skip);
-  const p = t.boxes.filter(b => !sk.has(b.ck) && t.slots[b.id]).map(b => ({ t: b.name, n: truckOf(t.slots[b.id]), k: truckKey(t.slots[b.id]) }));   // Firestore ห้าม array ซ้อน array
+  const p = t.boxes.filter(b => !sk.has(b.ck) && t.slots[b.id]).map(b => {
+    const n = truckOf(t.slots[b.id]);
+    return { t: b.name, n, k: truckFlipKey(truckKey(t.slots[b.id]), truckCfg(t, n).cols), f: 1 };   // Firestore ห้าม array ซ้อน array
+  }).filter(x => x.k);
   if (!p.length) return;
   let cur = null, ok = false;
   try { cur = await withTimeout(DB.getSetting('truckLearn'), 8000); ok = true; } catch (e) {}
@@ -5791,21 +5871,28 @@ function truckAuto() {
   const T = TRUCK, sk = new Set(t.skip);
   const tray = t.boxes.filter(b => !sk.has(b.ck) && !t.slots[b.id]);
   if (!tray.length) { U.toast('ไม่มีหีบในถาดให้จัด'); return; }
-  const valid = new Set(truckSlots().map(s => s.k));
   const hist = truckLearnLoad().last.slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  // คะแนนเก็บแบบนับจากหน้ารถ ('n:<ช่องนับจากหน้า>') แล้วค่อยแปลงเป็นช่องจริงของแต่ละคัน
   const score = {};
   hist.forEach((e, i) => {
     const w = Math.pow(0.93, hist.length - 1 - i);
     (e.p || []).forEach(x => {
-      const name = x && x.t, n = x && x.n, k = x && x.k;
-      if (!name || !valid.has(k) || !(n >= 0 && n < 5)) return;
-      const m = score[name] || (score[name] = {}), kk = n + ':' + k;
+      const name = x && x.t, n = x && x.n;
+      const fk = x && x.k ? (x.f ? x.k : truckFlipKey(x.k, T.COLS)) : null;
+      if (!name || !fk || !(n >= 0 && n < 5)) return;
+      const m = score[name] || (score[name] = {}), kk = n + ':' + fk;
       m[kk] = (m[kk] || 0) + w;
     });
   });
+  const real = kk => {   // 'n:<นับจากหน้า>' → 'n:<ช่องจริง>' (คันนั้นไม่มีช่องนี้ = null)
+    const n = truckOf(kk), g = truckCfg(t, n), k = truckFlipKey(truckKey(kk), g.cols);
+    return k && truckSlots(g).some(s => s.k === k) ? n + ':' + k : null;
+  };
   const used = new Set(Object.values(t.slots)), done = new Set();
   const cand = [];
-  tray.forEach(b => Object.entries(score[b.name] || {}).forEach(([kk, w]) => cand.push({ b, kk, w: truckOf(kk) < t.trucks ? w : w * 0.5 })));
+  tray.forEach(b => Object.entries(score[b.name] || {}).forEach(([kk, w]) => {
+    const rk = real(kk); if (rk) cand.push({ b, kk: rk, w: truckOf(rk) < t.trucks ? w : w * 0.5 });
+  }));
   cand.sort((a, b) => b.w - a.w);
   let maxN = t.trucks - 1;
   cand.forEach(c => {
@@ -5816,8 +5903,9 @@ function truckAuto() {
   t.trucks = Math.max(t.trucks, maxN + 1);
   const order = [];
   for (let n = 0; n < t.trucks; n++) {
-    for (let r = 0; r < T.ROWS; r++) for (let c = T.COLS - 1; c >= 0; c--) order.push(n + ':d' + c + '_' + r);
-    T.UNDER.forEach(c => order.push(n + ':u' + c));
+    const g = truckCfg(t, n);
+    for (let r = 0; r < T.ROWS; r++) for (let c = g.cols - 1; c >= 0; c--) order.push(n + ':d' + c + '_' + r);
+    for (let c = g.cols - 1; c >= g.cols - g.under; c--) order.push(n + ':u' + c);
   }
   let left = 0;
   tray.forEach(b => {
@@ -5829,12 +5917,12 @@ function truckAuto() {
   truckSettle(t.slots, t.trucks); truckSave(t); truckPaint();
   U.toast((hist.length ? `✨ จัดให้ ${done.size} ใบ (จำจากที่จัดไว้ ${hist.length} วัน${byHist < done.size ? ` · ${done.size - byHist} ใบไม่เคยจัด วางช่องว่างให้` : ''})`
                        : `✨ ยังไม่มีประวัติ วางเรียงให้ก่อน ${done.size} ใบ — ลากแก้แล้วกดยืนยัน แอพจะจำไว้`)
-    + (left ? ` · รถเต็ม เหลือ ${left} ใบ (เพิ่มรถแล้วกดจัดให้อีกครั้ง)` : '') + ' — ตรวจแล้วกดยืนยัน');
+    + (left ? ` · รถเต็ม เหลือ ${left} ใบ (เพิ่มรถ/เพิ่มช่องแล้วกดจัดให้อีกครั้ง)` : '') + ' — ตรวจแล้วกดยืนยัน');
 }
 function truckReset() {
   U_confirm('เอาหีบลงจากรถทุกคัน แล้วเริ่มจัดใหม่?', () => {
     const t = window._truck; if (!t) return;
-    t.slots = {}; t.trucks = 1; t.cur = 0; truckSave(t); truckPaint();
+    t.slots = {}; t.trucks = 1; t.cfg = (t.cfg || []).slice(0, 1); t.cur = 0; truckSave(t); truckPaint();
   }, { title: 'เริ่มจัดใหม่', yesLabel: 'เอาลงทั้งหมด', yesCls: 'btn-warning', icon: 'fa-truck', iconColor: '#d97706' });
 }
 window.addEventListener('resize', () => { if (window._currentPage === 'truck') truckPaint(); });
@@ -6004,7 +6092,7 @@ function printPendingOrders(ordersInput) {
     .grid-wrap{margin-bottom:12px;}
     .bottom-row{margin-top:auto;display:flex;gap:12px;align-items:flex-end;break-inside:avoid;page-break-inside:avoid;}
     .bottom-row .type-sum{margin-top:0;flex-shrink:0;}
-    .truck-box{flex:1;min-width:0;border:2px solid #cbd5e1;border-radius:8px;padding:6px 8px 4px;}
+    .truck-box{flex:0 0 450px;width:450px;margin-left:auto;border:2px solid #cbd5e1;border-radius:8px;padding:6px 8px 4px;}  /* กว้างคงที่ — ตอนย่อหน้ากว้างขึ้น รูปรถต้องไม่โตตาม (ไม่งั้นล้นแผ่น 2) */
     .truck-title{font-weight:800;font-size:14px;color:#1e3a8a;}
     .truck-one + .truck-one{border-top:1.5px dashed #cbd5e1;margin-top:6px;padding-top:4px;}
     .ts-head{background:#1e3a8a;color:#fff;padding:6px 14px;display:flex;justify-content:space-between;gap:24px;font-weight:800;font-size:15px;}
@@ -6053,7 +6141,12 @@ function printPendingOrders(ordersInput) {
   <div class="no-print">
     <button onclick="window.print()" style="padding:10px 26px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;">🖨️ พิมพ์</button>
   </div>
-  <script>window.addEventListener('load',function(){var s=document.querySelector('.sheet');if(!s)return;s.style.minHeight='0';var h=s.scrollHeight;s.style.minHeight='';var lim=1040;if(h>lim){document.body.style.zoom=lim/h;}});<\/script>
+  <script>/* พอดี A4 แผ่นเดียว: ย่อทั้งหน้า (zoom) · ล็อกความกว้าง .sheet ให้เท่ากันทั้งบนจอและตอนพิมพ์
+     (9 ธ.ค. 69: เดิมตอนพิมพ์หน้ากว้างกว่าบนจอ → รูปรถ (กว้าง 100%) สูงขึ้น → ล้นเป็น 2 แผ่น) · 703px = 186 มม. = A4 หักขอบซ้ายขวา */
+  window.addEventListener('load',function(){var s=document.querySelector('.sheet');if(!s)return;
+  var base=703,lim=1030,z=1,w=base,h;s.style.minHeight='0';document.body.style.maxWidth='none';
+  for(var i=0;i<8;i++){w=base/z;s.style.width=w+'px';h=s.scrollHeight;var nz=Math.min(1,lim/h);if(Math.abs(nz-z)<0.003)break;z=nz;}
+  z=Math.min(base/w,lim/h,1);s.style.minHeight='';if(z<1)document.body.style.zoom=z;});<\/script>
   </body></html>`);
   win.document.close();
 }
