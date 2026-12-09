@@ -353,6 +353,20 @@ body { background: #f0f2f5; margin: 0; }
 .rtn { font-weight:800; font-size:15.5px; }
 .rtc { margin-left:auto; font-size:13px; font-weight:800; white-space:nowrap; }
 .rtv { font-size:11px; opacity:.55; }
+/* ปุ่มเลือกทั้งสาย (หัวสายรายการรอส่ง) + แถบจัดส่งหลายร้านล่างจอ */
+.rtpick { margin-left:auto; border:1.5px solid rgba(255,255,255,.4); background:rgba(255,255,255,.1); color:#fff; border-radius:9px; padding:3px 10px; font-size:12.5px; font-weight:700; white-space:nowrap; }
+.rtpick.on { background:rgba(74,222,128,.25); border-color:#4ade80; }
+#pendAllBar { position:fixed; z-index:150; left:calc(240px + (100vw - 240px) / 2); transform:translateX(-50%); bottom:18px; width:min(560px, calc(100vw - 260px));
+  display:flex; align-items:center; gap:8px; background:#14532d; color:#fff; border-radius:14px; padding:10px 12px; box-shadow:0 8px 24px rgba(0,0,0,.35); }
+#pendAllBar .pab-t { flex:1; min-width:0; font-size:14px; }
+#pendAllBar .pab-x { border:1.5px solid rgba(255,255,255,.45); background:none; color:#fff; border-radius:10px; padding:6px 12px; font-size:13.5px; font-weight:700; }
+#pendAllBar .pab-go { border:0; background:#22c55e; color:#fff; border-radius:10px; padding:8px 14px; font-size:15px; font-weight:800; white-space:nowrap; }
+#page-content.pab-on { padding-bottom:90px !important; }
+@media (max-width: 768px) {
+  #page-content.pab-on { padding-bottom:calc(170px + env(safe-area-inset-bottom, 0px)) !important; }
+  /* เหนือแถบล่าง + ปุ่มรับออเดอร์ที่ลอยขึ้นมา */
+  #pendAllBar { left:50%; width:calc(100vw - 20px); bottom:calc(92px + env(safe-area-inset-bottom, 0px)); }
+}
 .rtr { display:flex; align-items:center; gap:10px; padding:8px 14px; border-top:1px solid rgba(255,255,255,.13); font-size:14px; }
 .rtr.rtclick { cursor:pointer; } .rtr.rtclick:hover { background:rgba(255,255,255,.06); }
 .rtr.rtsub { padding-left:30px; border-top-color:rgba(255,255,255,.06); }
@@ -2703,7 +2717,7 @@ function fabNewOrder() {
 // ── เวอร์ชันของโค้ดที่เครื่องนี้โหลดมาจริง ──
 // ใช้ดูว่าเครื่องได้โค้ดใหม่แล้วหรือยัง (ถ้าเลขไม่ตรงกับที่เพิ่งพุช = ยังใช้ของเก่าค้างอยู่)
 // ⚠️ ต้องเปลี่ยนพร้อมกับเลขใน sw.js ทุกครั้ง
-const APP_VERSION = 'v125';
+const APP_VERSION = 'v126';
 const APP_BUILD   = '12 ก.ย. 69';
 
 const PAGE_TITLES = { dashboard:'หน้าหลัก', orders:'ประวัติออเดอร์', invoices:'ใบเสร็จรับเงิน', customers:'ลูกค้า', products:'สินค้า', craftsmen:'จัดการช่างแต่ง', reports:'รายงาน', expenses:'รายจ่ายโรงงาน', settings:'ตั้งค่าร้าน', trash:'ถังขยะ', truck:'จัดขึ้นรถ' };
@@ -4636,6 +4650,8 @@ function toggleRouteFold(side, r) {
 function toggleRouteByCust(r) { const b = _rtState().byCust; b[r] = !b[r]; filterDashCust(null); }
 
 function buildPendingHtml(orders) {
+  setTimeout(_pendBarUpdate, 0);   // แถบ "จัดส่งหลายร้าน" ล่างจอ (วาดหลัง HTML นี้ถูกใส่ลงหน้า)
+  window._pendRouteGids = {};
   if (!orders.length) return '<div style="opacity:.6;font-size:13px;text-align:center;padding:20px 0;"><i class="fa-solid fa-circle-check me-2"></i>ส่งของครบแล้ว ไม่มีรายการค้างส่ง</div>';
   // group by customerId (fallback customerName)
   const map = new Map();
@@ -4793,12 +4809,16 @@ function buildPendingHtml(orders) {
   return names.map(r => {
     const list = groups.get(r), fold = !!st.fold.p[r];
     const pcs = list.reduce((a, b) => a + b.pcs, 0);
+    const rg = list.filter(b => !b.allDone).map(b => b.gid);
+    window._pendRouteGids[r] = rg;
+    const full = _pendRouteFull(rg);
+    const pickR = rg.length ? `<button class="rtpick${full ? ' on' : ''}" onclick="event.stopPropagation();pendPickRoute(this.closest('.rth').dataset.route)"><i class="fa-solid fa-${full ? 'xmark' : 'list-check'} me-1"></i>${full ? 'เอาออกทั้งสาย' : 'เลือกทั้งสาย'}</button>` : '';
     // ในแต่ละสายใช้การ์ดลูกค้าแบบเดิมเต็ม ๆ (ช่องติ๊ก สถานะแต่ง ปุ่มจัดส่ง/ออกบิล โชว์ตลอด)
     const body = fold ? '' : `<div class="rtopen">${list.map(b => b.html).join('')}</div>`;
     return `<div class="rtg" style="--rc:${routeColor(r)};">
       <div class="rth" data-route="${U.esc(r)}" onclick="toggleRouteFold('p', this.dataset.route)">
         <span class="rtd"></span><span class="rtn">${r ? U.esc(r) : 'อื่น ๆ'}</span>
-        <span class="rtc">${pcs} ใบ</span><i class="fa-solid fa-chevron-${fold ? 'down' : 'up'} rtv"></i></div>${body}
+        ${pickR}<span class="rtc"${rg.length ? ' style="margin-left:0;"' : ''}>${pcs} ใบ</span><i class="fa-solid fa-chevron-${fold ? 'down' : 'up'} rtv"></i></div>${body}
     </div>`;
   }).join('');
 }
@@ -5038,23 +5058,141 @@ function filterDashCust(custKey) {
 }
 
 // ── จัดส่งเฉพาะรายการที่เลือก ──
-function pendDeliver(el) {
-  const gid = _gidOf(el); if (!gid) return;
-  const grp = window._pendGroups?.[gid]; if (!grp) return;
-  const sel = window._pendSel?.[gid] || {};
-  const picks = Object.entries(sel).filter(([,v]) => v > 0);
-  if (!picks.length) { U.toast('กรุณาเลือกรายการก่อน','error'); return; }
-  const rows = picks.length;
-  const pcs  = picks.reduce((a,[,v]) => a+v, 0);
+// ── จัดส่งหลายร้านในครั้งเดียว (10 ธ.ค. 69 เจ้าของขี้เกียจกดทีละร้าน) ──
+// ที่เลือกไว้ของแต่ละร้านอยู่ใน _pendSel[gid] อยู่แล้ว (แตะเลือกข้ามร้านได้มาตั้งแต่เดิม) → แถบล่างจอรวมทุกร้าน กดจัดส่งครั้งเดียว
+// หัวสายส่งมีปุ่ม "เลือกทั้งสาย" = เลือกทุกรายการที่ค้างส่งของทุกร้านในสายนั้น (เหมือนกด "เลือกทั้งหมด" ทีละร้าน)
+// ออกบิลยังทำทีละร้านเหมือนเดิม (เจ้าของเลือก)
 
-  // ── ของที่ยังไม่ได้แต่ง: ส่งได้ (เจ้าของขอ 17 ต.ค. 69) แต่ต้องเด้งให้ทบทวนก่อนว่ามีอะไรบ้าง ──
-  // ส่งแล้ว = หายจากงานช่างเอง (หน้าช่างนับงานจาก "ยังไม่ได้ส่ง") ไม่ต้องแตะ craftStatus
-  const unready = [];
+// แผนการจัดส่งของร้านเดียว: กระจายจำนวนที่เลือกกลับไปยังออเดอร์ต้นทาง
+// รอบ 1: เอาของที่แต่งเสร็จแล้วก่อน · รอบ 2: ส่วนที่เหลือ (ยังไม่แต่ง) ตามลำดับออเดอร์เก่า→ใหม่
+// (ถือว่าใบที่แต่งแล้วออกไปก่อน → ที่ยังค้างในหน้าช่างตรงกับของที่ยังอยู่ในโรงงาน)
+function _pendPlanDeliver(gid) {
+  const grp = window._pendGroups?.[gid]; if (!grp) return null;
+  const picks = Object.entries(window._pendSel?.[gid] || {}).filter(([,v]) => v > 0);
+  if (!picks.length) return null;
+  const unready = [], updates = {};   // updates: orderId → { dKey: newDeliveredQty }
+  let err = '';
   for (const [idxStr, want] of picks) {
     const m = grp.merged[Number(idxStr)]; if (!m) continue;
     const ready = Math.min(m.craftedQty || 0, m.qty);
     if (want > ready) unready.push({ name: m.key, n: want - ready });
+    let left = want;
+    const took = new Map();   // source → จำนวนที่เอาไปแล้ว
+    const give = (s, take) => {
+      if (take <= 0) return;
+      took.set(s, (took.get(s) || 0) + take);
+      if (!updates[s.orderId]) updates[s.orderId] = {};
+      updates[s.orderId][s.dKey] = (updates[s.orderId][s.dKey] ?? s.delivered) + take;
+      left -= take;
+    };
+    for (const s of m.sources) { if (left <= 0) break; give(s, Math.min(left, s.remainCraft, s.remainQty)); }
+    for (const s of m.sources) { if (left <= 0) break; give(s, Math.min(left, s.remainQty - (took.get(s) || 0))); }
+    if (left > 0 && !err) err = `ส่งไม่ได้: ${m.key} เลือกเกินจำนวนที่ค้างส่ง`;
   }
+  return { gid, grp, rows: picks.length, pcs: picks.reduce((a,[,v]) => a+v, 0), unready, updates, err };
+}
+// บันทึกจัดส่ง (รวมหลายร้านได้ — แต่ละออเดอร์เป็นของลูกค้าคนเดียว ไม่ชนกัน)
+async function _pendWriteDeliver(updates) {
+  const deliveredAt = Date.now();
+  await Promise.all(Object.entries(updates).map(async ([orderId, keyMap]) => {
+    const o = await DB.getOrder(orderId); if (!o) return;
+    const ds = {...(o.deliveryStatus||{})};
+    for (const [k, qty] of Object.entries(keyMap)) ds[k] = {deliveredQty: qty, deliveredAt};
+    const next = {...o, deliveryStatus: ds};
+    // ตั้งธง "ส่งครบ" ผ่านฟังก์ชันกลาง (มันรวมจำนวนตาม key ให้แล้ว)
+    // ส่ง isDelivered:false เข้าไปเพื่อไม่ให้ใช้ธงเก่าเป็น fallback — ตรงนี้ ds คือความจริง
+    // และเขียนธงทุกครั้งไม่ว่าครบหรือไม่ครบ ธงจะได้ตรงกับของจริงเสมอ
+    next.isDelivered = isOrderFullyDelivered({...next, isDelivered: false});
+    if (next.isDelivered) next.deliveredAt = deliveredAt;
+    await DB.putOrder(next);
+  }));
+}
+// ร้านที่มีของเลือกไว้ (เฉพาะร้านที่ยังอยู่ในรายการตอนนี้)
+function _pendSelGids() {
+  return Object.keys(window._pendGroups || {}).filter(gid =>
+    Object.values(window._pendSel?.[gid] || {}).some(v => v > 0));
+}
+
+// แถบล่างจอ — โผล่เมื่อเลือกไว้ตั้งแต่ 2 ร้านขึ้นไป (ร้านเดียวใช้ปุ่มในการ์ดร้านเหมือนเดิม)
+// อยู่ใน #page-content → เปลี่ยนหน้าแล้วหายเอง
+function _pendBarUpdate() {
+  const pc = document.getElementById('page-content');
+  let bar = document.getElementById('pendAllBar');
+  const gids = document.getElementById('pendingList') ? _pendSelGids() : [];
+  if (pc) pc.classList.toggle('pab-on', gids.length >= 2);   // เว้นที่ล่างเพิ่ม แถบจะได้ไม่บังรายการสุดท้าย
+  if (gids.length < 2) { if (bar) bar.remove(); return; }
+  if (!bar && pc) { bar = document.createElement('div'); bar.id = 'pendAllBar'; pc.appendChild(bar); }
+  if (!bar) return;
+  let pcs = 0;
+  for (const gid of gids) pcs += Object.values(window._pendSel[gid]).reduce((a, b) => a + (b > 0 ? b : 0), 0);
+  bar.innerHTML = `<div class="pab-t"><b>เลือก ${gids.length} ร้าน</b> · ${pcs} ชิ้น</div>
+    <button class="pab-x" onclick="pendClearAll()">ล้าง</button>
+    <button class="pab-go" onclick="pendDeliverAll()"><i class="fa-solid fa-truck me-1"></i>จัดส่งทั้งหมด</button>`;
+}
+function pendClearAll() {
+  window._pendSel = {};
+  _pendRerender();
+}
+
+// ปุ่มหัวสาย: ยังเลือกไม่ครบ = เลือกทุกรายการของทุกร้านในสาย · เลือกครบแล้ว = เอาออกทั้งสาย
+function _pendRouteFull(gids) {
+  return gids.length > 0 && gids.every(gid => {
+    const g = window._pendGroups?.[gid], sel = window._pendSel?.[gid] || {};
+    return g && g.merged.every((m, i) => m.qty <= 0 || sel[i] === m.qty);
+  });
+}
+function pendPickRoute(r) {
+  const gids = (window._pendRouteGids || {})[r || ''] || [];
+  if (!gids.length) return;
+  if (_pendRouteFull(gids)) { for (const gid of gids) delete window._pendSel[gid]; }
+  else for (const gid of gids) {
+    const sel = {};
+    window._pendGroups[gid].merged.forEach((m, i) => { if (m.qty > 0) sel[i] = m.qty; });
+    window._pendSel[gid] = sel;
+  }
+  _pendRerender();
+}
+
+function pendDeliverAll() {
+  const plans = _pendSelGids().map(_pendPlanDeliver).filter(Boolean);
+  if (!plans.length) { U.toast('กรุณาเลือกรายการก่อน', 'error'); return; }
+  const bad = plans.find(p => p.err);
+  if (bad) { U.toast(bad.err, 'error'); return; }
+  const pcs = plans.reduce((a, p) => a + p.pcs, 0);
+  const unreadyN = plans.reduce((a, p) => a + p.unready.reduce((b, u) => b + u.n, 0), 0);
+  // ⚠️ ข้อความอยู่ใน <p> ของกล่องยืนยัน → ใช้ span (display:block) ห้ามใช้ div
+  const list = plans.map(p => {
+    const un = p.unready.reduce((b, u) => b + u.n, 0);
+    return `• ${U.esc(p.grp.customerName || '-')} — <b>${p.pcs} ชิ้น</b>`
+      + (un ? ` <span style="color:#b45309;">(ยังไม่แต่ง ${un})</span>` : '');
+  }).join('<br>');
+  const msg = (unreadyN ? `<b style="color:#b45309;">มีหีบที่ยังไม่ได้แต่ง ${unreadyN} ใบ</b>` : `ยืนยันจัดส่ง ${plans.length} ร้าน รวม ${pcs} ชิ้น ใช่ไหม?`)
+    + `<span style="display:block;margin:8px 0 6px;padding:8px 12px;border-radius:10px;background:${unreadyN ? '#fffbeb' : '#f0fdf4'};border:1px solid ${unreadyN ? '#fde68a' : '#bbf7d0'};line-height:1.8;text-align:left;">${list}</span>`
+    + (unreadyN ? `ส่งทั้งหมด ${pcs} ชิ้น เลยไหม?<span style="display:block;font-size:13px;color:#64748b;margin-top:4px;">ที่ยังไม่แต่งจะหายจากงานของช่าง (ถือว่าส่งไปแล้ว)</span>` : '');
+  U_confirm(msg, async () => {
+    const updates = {};
+    for (const p of plans) Object.assign(updates, p.updates);
+    try {
+      await _pendWriteDeliver(updates);
+      for (const p of plans) delete window._pendSel[p.gid];
+      U.toast(`บันทึกจัดส่ง ${plans.length} ร้าน ${pcs} ชิ้นแล้ว ✓`);
+      navigate('dashboard');
+    } catch (e) {
+      U.toast('เกิดข้อผิดพลาด: ' + e.message, 'error');
+    }
+  }, unreadyN
+    ? {title:'ยังมีหีบที่ไม่ได้แต่ง', yesLabel:'ส่งทั้งหมดเลย', yesCls:'btn-warning', icon:'fa-triangle-exclamation', iconColor:'#d97706'}
+    : {title:'ยืนยันการจัดส่ง', yesLabel:'ส่งแล้ว', yesCls:'btn-success', icon:'fa-truck', iconColor:'#16a34a'});
+}
+
+function pendDeliver(el) {
+  const gid = _gidOf(el); if (!gid) return;
+  const p = _pendPlanDeliver(gid);
+  if (!p) { U.toast('กรุณาเลือกรายการก่อน','error'); return; }
+  const { grp, rows, pcs, unready } = p;
+
+  // ── ของที่ยังไม่ได้แต่ง: ส่งได้ (เจ้าของขอ 17 ต.ค. 69) แต่ต้องเด้งให้ทบทวนก่อนว่ามีอะไรบ้าง ──
+  // ส่งแล้ว = หายจากงานช่างเอง (หน้าช่างนับงานจาก "ยังไม่ได้ส่ง") ไม่ต้องแตะ craftStatus
   const unreadyN = unready.reduce((a, u) => a + u.n, 0);
   const msg = unready.length
     // ⚠️ ข้อความอยู่ใน <p> ของกล่องยืนยัน → ใช้ span (display:block) ห้ามใช้ div ไม่งั้นหน้าตาแตกเป็นคอลัมน์
@@ -5066,39 +5204,9 @@ function pendDeliver(el) {
     : `ยืนยันจัดส่ง ${rows} รายการ รวม ${pcs} ชิ้น ให้ ${U.esc(grp.customerName)} ใช่ไหม?`;
 
   U_confirm(msg, async () => {
-    // กระจายจำนวนที่เลือกกลับไปยังออเดอร์ต้นทาง
-    // รอบ 1: เอาของที่แต่งเสร็จแล้วก่อน · รอบ 2: ส่วนที่เหลือ (ยังไม่แต่ง) ตามลำดับออเดอร์เก่า→ใหม่
-    // (ถือว่าใบที่แต่งแล้วออกไปก่อน → ที่ยังค้างในหน้าช่างตรงกับของที่ยังอยู่ในโรงงาน)
-    const updates = {}; // orderId → { dKey: newDeliveredQty }
-    for (const [idxStr, want] of picks) {
-      const m = grp.merged[Number(idxStr)]; if (!m) continue;
-      let left = want;
-      const took = new Map();   // source → จำนวนที่เอาไปแล้ว
-      const give = (s, take) => {
-        if (take <= 0) return;
-        took.set(s, (took.get(s) || 0) + take);
-        if (!updates[s.orderId]) updates[s.orderId] = {};
-        updates[s.orderId][s.dKey] = (updates[s.orderId][s.dKey] ?? s.delivered) + take;
-        left -= take;
-      };
-      for (const s of m.sources) { if (left <= 0) break; give(s, Math.min(left, s.remainCraft, s.remainQty)); }
-      for (const s of m.sources) { if (left <= 0) break; give(s, Math.min(left, s.remainQty - (took.get(s) || 0))); }
-      if (left > 0) { U.toast(`ส่งไม่ได้: ${m.key} เลือกเกินจำนวนที่ค้างส่ง`, 'error'); return; }
-    }
+    if (p.err) { U.toast(p.err, 'error'); return; }
     try {
-      const deliveredAt = Date.now();
-      await Promise.all(Object.entries(updates).map(async ([orderId, keyMap]) => {
-        const o = await DB.getOrder(orderId); if (!o) return;
-        const ds = {...(o.deliveryStatus||{})};
-        for (const [k, qty] of Object.entries(keyMap)) ds[k] = {deliveredQty: qty, deliveredAt};
-        const next = {...o, deliveryStatus: ds};
-        // ตั้งธง "ส่งครบ" ผ่านฟังก์ชันกลาง (มันรวมจำนวนตาม key ให้แล้ว)
-        // ส่ง isDelivered:false เข้าไปเพื่อไม่ให้ใช้ธงเก่าเป็น fallback — ตรงนี้ ds คือความจริง
-        // และเขียนธงทุกครั้งไม่ว่าครบหรือไม่ครบ ธงจะได้ตรงกับของจริงเสมอ
-        next.isDelivered = isOrderFullyDelivered({...next, isDelivered: false});
-        if (next.isDelivered) next.deliveredAt = deliveredAt;
-        await DB.putOrder(next);
-      }));
+      await _pendWriteDeliver(p.updates);
       delete window._pendSel[gid];
       U.toast(`บันทึกจัดส่ง ${pcs} ชิ้นแล้ว ✓`);
       navigate('dashboard');
