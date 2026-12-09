@@ -1195,6 +1195,9 @@ html.pwa-ios .modal {
 html.pwa-ios .modal-backdrop { z-index: 1055 !important; }
 html.pwa-ios body.modal-open { overflow: hidden !important; position: fixed !important; width: 100% !important; }
 html.pwa-ios #page-content { padding-bottom: max(14px, env(safe-area-inset-bottom, 20px)); }
+/* มือถือ (มีแถบล่าง): บรรทัดบนไปทับ 104px ของ @media มือถือ เหลือ ~34px → แถบล่าง+ปุ่มรับออเดอร์บังของล่างสุด (เจอหน้าจัดขึ้นรถ 10 ธ.ค. 69)
+   ต้องเผื่อ: แถบ 56 + ปุ่มลอย 26 + ระยะ 22 + ขอบล่าง iPhone */
+@media (max-width: 768px) { html.pwa-ios #page-content { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); } }
 
 /* ── ตารางออเดอร์ → การ์ด เฉพาะบนมือถือ ── */
 @media (max-width: 767px) {
@@ -2700,7 +2703,7 @@ function fabNewOrder() {
 // ── เวอร์ชันของโค้ดที่เครื่องนี้โหลดมาจริง ──
 // ใช้ดูว่าเครื่องได้โค้ดใหม่แล้วหรือยัง (ถ้าเลขไม่ตรงกับที่เพิ่งพุช = ยังใช้ของเก่าค้างอยู่)
 // ⚠️ ต้องเปลี่ยนพร้อมกับเลขใน sw.js ทุกครั้ง
-const APP_VERSION = 'v124';
+const APP_VERSION = 'v125';
 const APP_BUILD   = '12 ก.ย. 69';
 
 const PAGE_TITLES = { dashboard:'หน้าหลัก', orders:'ประวัติออเดอร์', invoices:'ใบเสร็จรับเงิน', customers:'ลูกค้า', products:'สินค้า', craftsmen:'จัดการช่างแต่ง', reports:'รายงาน', expenses:'รายจ่ายโรงงาน', settings:'ตั้งค่าร้าน', trash:'ถังขยะ', truck:'จัดขึ้นรถ' };
