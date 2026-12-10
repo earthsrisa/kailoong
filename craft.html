@@ -699,6 +699,10 @@ body.kl-stale .live-dot, body.kl-stale .chero .lbl .d { background:#f59e0b !impo
   opacity:1; border-radius:10px; padding:0 7px; margin-left:4px; font-size:14px; font-weight:800; }
 .tf-chip.on b { background:#2563eb; color:#fff; }
 .tf-chip.on-all b { background:rgba(255,255,255,.22); color:#fff; }
+/* ชิปเส้นผ้า (ผ้าจีบ/ผ้าดอก) สีชมพูม่วงให้เด่น — เจ้าของขอกรองเฉพาะงานผ้า 10 ธ.ค. 69 */
+.tf-chip.fab { border-color:#f9a8d4; background:#fdf2f8; color:#9d174d; }
+.tf-chip.fab.on { border-color:#db2777; background:#db2777; color:#fff; }
+.tf-chip.fab.on b { background:rgba(255,255,255,.25); color:#fff; }
 
 /* ── ป้ายชื่อช่างที่แต่ง ── */
 .crafter-row { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
@@ -875,6 +879,7 @@ function resolvePrice(customerId, prod, trimColor) {
 }
 let _dateFilter  = 'all'; // 'today' | 'all'
 let _typeFilter  = new Set(); // ชนิดหีบที่เลือกดู (ว่าง = ดูทั้งหมด)
+let _trimFilter  = new Set(); // เส้นที่เลือกดู เช่น ผ้าจีบ/ผ้าดอก (ว่าง = ทุกเส้น) — ใช้ร่วมกับชนิดหีบ (ต้องตรงทั้งคู่)
 let _draftJustAdded = null;   // กล่อง "เพิ่มอีกไหม" หลังกดเพิ่มรายการ
 let _craftOrderEnabled = true; // เจ้าของเปิดให้ช่างรับออเดอร์ไหม (ฟัง real-time จาก settings)
 let _unsubCraftSetting = null;
@@ -2635,11 +2640,11 @@ function renderCraftOrders() {
   const summaryHtml = craftHeroHtml() + newOrderBtn + renderSummaryCard();
 
   if (!shown.length) {
-    el.innerHTML = summaryHtml + (_typeFilter.size
+    el.innerHTML = summaryHtml + ((_typeFilter.size || _trimFilter.size)
       ? `<div class="empty-craft">
           <i class="fa-solid fa-filter-circle-xmark" style="color:#6b7280;"></i>
-          <p>ไม่มีงานในชนิดที่เลือก</p>
-          <button onclick="pickType('')" style="margin-top:10px;padding:8px 18px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:'Sarabun',sans-serif;">ดูทั้งหมด</button>
+          <p>ไม่มีงานในชนิด/เส้นที่เลือก</p>
+          <button onclick="clearCraftFilters()" style="margin-top:10px;padding:8px 18px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:'Sarabun',sans-serif;">ดูทั้งหมด</button>
         </div>`
       : `<div class="empty-craft">
           <i class="fa-solid fa-circle-check" style="color:#16a34a;"></i>
@@ -2694,54 +2699,102 @@ function renderCustomerCard(group) {
 }
 
 // ── Active item row (remaining > 0) ──
-// ── ชิปกรองชนิดหีบ (นับเฉพาะงานที่ช่างคนนี้รับผิดชอบ) ──
+// ── ชิปกรองชนิดหีบ + เส้น (นับเฉพาะงานที่ช่างคนนี้รับผิดชอบ) ──
+// ตัวเลขของแต่ละแถวนับจากงานที่ผ่านตัวกรองอีกแถวแล้ว → กดแล้วเห็นจำนวนตรงกับที่ขึ้นจริง
+const trimOf = it => it.trimColor || '';
+const isFabricTrim = t => t.indexOf('ผ้า') >= 0;   // ผ้าจีบ / ผ้าดอก / ผ้าจีบทอง ...
+const passType = it => !_typeFilter.size || _typeFilter.has(it.productName || '?');
+const passTrim = it => !_trimFilter.size || _trimFilter.has(trimOf(it));
+
 function renderTypeChips(groups) {
   const bar = document.getElementById('type-filter-bar');
   const box = document.getElementById('typeChips');
   if (!bar || !box) return;
 
-  // นับจำนวนที่ยังค้างแต่ง แยกตามชนิด
-  const cnt = {};
+  // นับจำนวนที่ยังค้างแต่ง แยกตามชนิด / ตามเส้น
+  const cnt = {}, tcnt = {}, allType = {}, allTrim = {};
   groups.forEach(g => g.items.forEach(it => {
     const left = Math.max(0, it.totalQty - it.craftedQty);
-    const t = it.productName || '?';
-    cnt[t] = (cnt[t] || 0) + left;
+    const t = it.productName || '?', tr = trimOf(it);
+    allType[t] = 1; allTrim[tr] = 1;
+    if (passTrim(it)) cnt[t] = (cnt[t] || 0) + left;
+    if (passType(it)) tcnt[tr] = (tcnt[tr] || 0) + left;
   }));
-  // ล้างชนิดที่ไม่มีแล้วออกจากตัวกรอง
-  for (const t of [..._typeFilter]) if (!(t in cnt)) _typeFilter.delete(t);
+  // ล้างค่าที่ไม่มีแล้วออกจากตัวกรอง
+  for (const t of [..._typeFilter]) if (!(t in allType)) _typeFilter.delete(t);
+  for (const t of [..._trimFilter]) if (!(t in allTrim)) _trimFilter.delete(t);
 
   // ให้แถบกรองติดใต้หัวจอพอดี ไม่ว่าหัวจอจะสูงเท่าไหร่ (มือถือมีรอยบาก ฯลฯ)
   const hdr = document.getElementById('header');
   if (hdr) document.documentElement.style.setProperty('--hdr-h', hdr.offsetHeight + 'px');
-  const types = Object.keys(cnt).sort((a,b) => cnt[b] - cnt[a]);
-  if (types.length <= 1) { bar.style.display = 'none'; return; }  // มีชนิดเดียวไม่ต้องกรอง
+  // ชนิดที่ไม่เหลืองานในเส้นที่เลือก (0) ไม่ต้องโชว์ เว้นแต่กำลังเลือกอยู่
+  const types = Object.keys(allType).filter(t => cnt[t] || _typeFilter.has(t)).sort((a,b) => (cnt[b]||0) - (cnt[a]||0));
+  // เส้น: เส้นผ้าขึ้นก่อน แล้วเรียงตามจำนวน
+  const trims = Object.keys(allTrim).filter(t => tcnt[t] || _trimFilter.has(t)).sort((a,b) => (isFabricTrim(b) - isFabricTrim(a)) || ((tcnt[b]||0) - (tcnt[a]||0)));
+  const showTrim = trims.length > 1;
+  if (types.length <= 1 && !showTrim) { bar.style.display = 'none'; return; }  // ไม่มีอะไรให้เลือก
   bar.style.display = '';
 
   const total = Object.values(cnt).reduce((a,b) => a+b, 0);
   const all = _typeFilter.size === 0;
+  box.parentNode.querySelector('.tf-hd').style.display = box.style.display = types.length > 1 ? '' : 'none';
   box.innerHTML =
     `<button class="tf-chip${all?' on-all':''}" onclick="pickType('')">ทั้งหมด <b>${total}</b></button>`
     + types.map(t => `<button class="tf-chip${_typeFilter.has(t)?' on':''}"
-        data-t="${esc(t)}" onclick="pickType(this.dataset.t)">${esc(t)} <b>${cnt[t]}</b></button>`).join('');
+        data-t="${esc(t)}" onclick="pickType(this.dataset.t)">${esc(t)} <b>${cnt[t]||0}</b></button>`).join('');
+
+  const row = document.getElementById('trimRow'), tbox = document.getElementById('trimChips');
+  if (!row || !tbox) return;
+  row.style.display = showTrim ? '' : 'none';
+  if (!showTrim) return;
+  const ttotal = Object.values(tcnt).reduce((a,b) => a+b, 0);
+  const fabs = trims.filter(isFabricTrim);
+  const fabAllOn = fabs.length > 1 && fabs.every(t => _trimFilter.has(t)) && _trimFilter.size === fabs.length;
+  const fabN = fabs.reduce((a, t) => a + (tcnt[t] || 0), 0);
+  tbox.innerHTML =
+    `<button class="tf-chip${_trimFilter.size === 0 ? ' on-all' : ''}" onclick="pickTrim('')">ทุกเส้น <b>${ttotal}</b></button>`
+    // ปุ่มลัด "งานผ้าทั้งหมด" = ผ้าจีบ + ผ้าดอก (+ ผ้าอื่น ๆ) พร้อมกัน — มีผ้ามากกว่า 1 แบบถึงโชว์
+    + (fabs.length > 1 ? `<button class="tf-chip fab${fabAllOn ? ' on' : ''}" onclick="pickFabricAll()">🧵 งานผ้าทั้งหมด <b>${fabN}</b></button>` : '')
+    + trims.map(t => `<button class="tf-chip${isFabricTrim(t) ? ' fab' : ''}${_trimFilter.has(t) ? ' on' : ''}"
+        data-t="${esc(t)}" onclick="pickTrim(this.dataset.t, 1)">${t ? (TRIM_ICON[t] ? TRIM_ICON[t] + ' ' : '') + esc(t) : 'ไม่มีเส้น'} <b>${tcnt[t]||0}</b></button>`).join('');
 }
 
-function pickType(t) {
-  if (!t) _typeFilter.clear();
-  else _typeFilter.has(t) ? _typeFilter.delete(t) : _typeFilter.add(t);
-  renderCraftOrders();
-  // กดกรองตอนเลื่อนลงไปแล้ว → พากลับไปต้นรายการ จะได้เห็นผลทันที
+// กดกรองตอนเลื่อนลงไปแล้ว → พากลับไปต้นรายการ จะได้เห็นผลทันที
+function _filterScrollTop() {
   const bar = document.getElementById('type-filter-bar');
   if (bar && bar.getBoundingClientRect().top <= (parseInt(getComputedStyle(document.documentElement).getPropertyValue('--hdr-h')) || 64) + 1) {
     const c = document.getElementById('craft-content');
     if (c) window.scrollTo({ top: c.offsetTop - bar.offsetHeight - (document.getElementById('header')?.offsetHeight || 0), behavior: 'smooth' });
   }
 }
+function pickType(t) {
+  if (!t) _typeFilter.clear();
+  else _typeFilter.has(t) ? _typeFilter.delete(t) : _typeFilter.add(t);
+  renderCraftOrders();
+  _filterScrollTop();
+}
+// pickTrim('') = ทุกเส้น · ชิปเส้นส่ง ok=1 (ชื่อเส้นว่าง "ไม่มีเส้น" ก็เลือกได้)
+function pickTrim(t, ok) {
+  if (!ok) _trimFilter.clear();
+  else _trimFilter.has(t) ? _trimFilter.delete(t) : _trimFilter.add(t);
+  renderCraftOrders();
+  _filterScrollTop();
+}
+function pickFabricAll() {
+  const fabs = [];
+  (_groups || []).forEach(g => g.items.forEach(it => { const t = trimOf(it); if (isFabricTrim(t) && fabs.indexOf(t) < 0) fabs.push(t); }));
+  const on = fabs.length && fabs.every(t => _trimFilter.has(t)) && _trimFilter.size === fabs.length;
+  _trimFilter = new Set(on ? [] : fabs);
+  renderCraftOrders();
+  _filterScrollTop();
+}
+function clearCraftFilters() { _typeFilter.clear(); _trimFilter.clear(); renderCraftOrders(); }
 
-// กรองกลุ่มงานตามชนิดที่เลือก — ลูกค้าที่ไม่เหลือรายการจะหายทั้งการ์ด
+// กรองกลุ่มงานตามชนิด + เส้นที่เลือก — ลูกค้าที่ไม่เหลือรายการจะหายทั้งการ์ด
 function applyTypeFilter(groups) {
-  if (!_typeFilter.size) return groups;
+  if (!_typeFilter.size && !_trimFilter.size) return groups;
   return groups
-    .map(g => ({ ...g, items: g.items.filter(it => _typeFilter.has(it.productName || '?')) }))
+    .map(g => ({ ...g, items: g.items.filter(it => passType(it) && passTrim(it)) }))
     .filter(g => g.items.length);
 }
 
@@ -3289,7 +3342,7 @@ klRegisterSW();
     <h1>🔨 หน้าช่างแต่ง</h1>
     <div class="sub">
       <span class="live-dot"></span>อัปเดต real-time
-      <span id="klVer" style="opacity:.6;margin-left:6px;">· v126</span>
+      <span id="klVer" style="opacity:.6;margin-left:6px;">· v127</span>
     </div>
   </div>
   <button id="pushBtn" class="off" onclick="craftPushToggle()" title="แจ้งเตือนงานใหม่" aria-label="แจ้งเตือนงานใหม่">
@@ -3319,6 +3372,10 @@ klRegisterSW();
 <div id="type-filter-bar" style="display:none;">
   <div class="tf-hd"><i class="fa-solid fa-filter"></i>ชนิดหีบ · แตะเพื่อดูเฉพาะแบบ (ตัวเลข = ใบที่ยังค้างแต่ง)</div>
   <div class="tf-chips" id="typeChips"></div>
+  <div id="trimRow" style="display:none;">
+    <div class="tf-hd" style="margin-top:8px;"><i class="fa-solid fa-ribbon"></i>เส้น · แตะเพื่อดูเฉพาะเส้น</div>
+    <div class="tf-chips" id="trimChips"></div>
+  </div>
 </div>
 
 <!-- Main content -->
