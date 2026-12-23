@@ -2717,7 +2717,7 @@ function fabNewOrder() {
 // ── เวอร์ชันของโค้ดที่เครื่องนี้โหลดมาจริง ──
 // ใช้ดูว่าเครื่องได้โค้ดใหม่แล้วหรือยัง (ถ้าเลขไม่ตรงกับที่เพิ่งพุช = ยังใช้ของเก่าค้างอยู่)
 // ⚠️ ต้องเปลี่ยนพร้อมกับเลขใน sw.js ทุกครั้ง
-const APP_VERSION = 'v131';
+const APP_VERSION = 'v132';
 const APP_BUILD   = '12 ก.ย. 69';
 
 const PAGE_TITLES = { dashboard:'หน้าหลัก', orders:'ประวัติออเดอร์', invoices:'ใบเสร็จรับเงิน', customers:'ลูกค้า', products:'สินค้า', craftsmen:'จัดการช่างแต่ง', reports:'รายงาน', expenses:'รายจ่ายโรงงาน', settings:'ตั้งค่าร้าน', trash:'ถังขยะ', truck:'จัดขึ้นรถ' };
@@ -8431,6 +8431,20 @@ function klSettingsNotReady(preWin) {
   DB.loadSettings();
   return true;
 }
+// ใบเสร็จ 1 ใบ = A5 แผ่นเดียวเสมอ (23 ธ.ค. 69) — ใช้ในหน้าต่างพิมพ์ ทั้งใบเดียวและหลายใบ
+// วัดความสูงที่ "ความกว้างกระดาษ" (128 มม. = 483px) ไม่ใช่ความกว้างจอ: จอกว้างกว่า ชื่อหีบไม่ตัดบรรทัด วัดได้เตี้ยกว่าจริง → ล้นแผ่น 2
+// วัดกล่องครอบ (.kl-fit) หลังย่อจริงทุกครั้ง: ย่อแล้วตัดบรรทัดเปลี่ยน + เส้นตารางไม่บางลงตาม คำนวณเอาไม่ตรง · 734 = 194 มม. เผื่อไว้เหลือ 722
+const RECEIPT_FIT_JS = `function klFitReceipts(){
+  document.querySelectorAll('.inv-page').forEach(function(el){
+    var w=el.parentNode, z=1;
+    if(w.className!=='kl-fit'){ w=document.createElement('div'); w.className='kl-fit'; el.parentNode.insertBefore(w,el); w.appendChild(el); }
+    w.style.width='483px'; el.style.zoom='';
+    while(w.offsetHeight>722 && z>0.3){ z-=0.01; el.style.zoom=z; }
+    w.style.width='';
+  });
+}
+if(document.fonts&&document.fonts.ready) document.fonts.ready.then(klFitReceipts);
+window.addEventListener('beforeprint',klFitReceipts);`;
 function printMultipleReceipts(invList, preWin) {
   if (klSettingsNotReady(preWin)) return;
   // ใช้แม่แบบเดียวกับพิมพ์ทีละใบ — 1 ใบต่อ 1 หน้า A5 · QR ของแต่ละใบคิดตามยอดของใบนั้น
@@ -8468,10 +8482,9 @@ window.addEventListener('load',function(){
       new QRCode(d,{text:P[i],width:120,height:120,correctLevel:QRCode.CorrectLevel.M});
     }
   }
-  // ย่อแต่ละใบให้พอดี A5 หน้าเดียว — เกณฑ์เดียวกับพิมพ์ทีละใบ (สูงเกิน 734px ค่อยย่อ)
-  var pages=document.querySelectorAll('.inv-page');
-  for(var j=0;j<pages.length;j++){ var h=pages[j].scrollHeight; if(h>734) pages[j].style.zoom=734/h; }
+  klFitReceipts();
 });
+${RECEIPT_FIT_JS}
 <\/script>
 </body></html>`);
   win.document.close();
@@ -8683,8 +8696,6 @@ ${receiptPageHtml(inv,'qr_canvas')}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
 <script>
 window.addEventListener('load',function(){
-  var el=document.querySelector('.inv-page');
-  var b=document.body;
   // Generate QR
   var qrDiv=document.getElementById('qr_canvas');
   if(qrDiv&&typeof QRCode!=='undefined'){
@@ -8693,11 +8704,9 @@ window.addEventListener('load',function(){
       new QRCode(qrDiv,{text:payload,width:120,height:120,correctLevel:QRCode.CorrectLevel.M});
     }
   }
-  if(!el)return;
-  var maxH=734;
-  var h=el.scrollHeight;
-  if(h>maxH){ var z=maxH/h; b.style.zoom=z; }
+  klFitReceipts();
 });
+${RECEIPT_FIT_JS}
 <\/script>
 </body></html>`);
   win.document.close();
