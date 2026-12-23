@@ -2717,7 +2717,7 @@ function fabNewOrder() {
 // ── เวอร์ชันของโค้ดที่เครื่องนี้โหลดมาจริง ──
 // ใช้ดูว่าเครื่องได้โค้ดใหม่แล้วหรือยัง (ถ้าเลขไม่ตรงกับที่เพิ่งพุช = ยังใช้ของเก่าค้างอยู่)
 // ⚠️ ต้องเปลี่ยนพร้อมกับเลขใน sw.js ทุกครั้ง
-const APP_VERSION = 'v129';
+const APP_VERSION = 'v130';
 const APP_BUILD   = '12 ก.ย. 69';
 
 const PAGE_TITLES = { dashboard:'หน้าหลัก', orders:'ประวัติออเดอร์', invoices:'ใบเสร็จรับเงิน', customers:'ลูกค้า', products:'สินค้า', craftsmen:'จัดการช่างแต่ง', reports:'รายงาน', expenses:'รายจ่ายโรงงาน', settings:'ตั้งค่าร้าน', trash:'ถังขยะ', truck:'จัดขึ้นรถ' };
@@ -6248,6 +6248,7 @@ function printPendingOrders(ordersInput) {
   let truckSvgHtml = '';
   try { truckSvgHtml = truckPrintSvg(); } catch (e) { console.warn('truckPrintSvg', e); }
   const win = window.open('','_blank','width=794,height=1123');
+  if (!win) { klPrintBlocked(); return; }
   win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8">
   <title>รายการออเดอร์วันนี้</title>
   <style>
@@ -8093,10 +8094,10 @@ function showReceiptPreview(invs, mode, andPrint = true) {
 }
 // เปิดหน้าพิมพ์ทันทีตอนกดยืนยัน (ยังเป็นจังหวะที่ผู้ใช้กดอยู่) — ถ้ารอบันทึกเสร็จก่อนค่อยเปิด
 // มือถือ/ซาฟารีจะมองว่าเป็นป๊อปอัปแล้วบล็อก บิลบันทึกแต่หน้าพิมพ์ไม่ขึ้น
-function _openPrintWin() {
+function _openPrintWin(msg) {
   let w = null;
   try { w = window.open('', '_blank', 'width=620,height=900'); } catch (e) {}
-  if (w) { try { w.document.write('<meta charset="utf-8"><p style="font-family:sans-serif;padding:40px;color:#475569;font-size:16px;">กำลังออกบิล…</p>'); w.document.close(); } catch (e) {} }
+  if (w) { try { w.document.write('<meta charset="utf-8"><p style="font-family:sans-serif;padding:40px;color:#475569;font-size:16px;">' + (msg || 'กำลังออกบิล…') + '</p>'); w.document.close(); } catch (e) {} }
   return w;
 }
 function _closePrintWin(w) { try { if (w && !w.closed) w.close(); } catch (e) {} }
@@ -8421,7 +8422,7 @@ const KL_WIN_BACK = `<div class="no-print" id="klBack" style="position:sticky;to
 <button onclick="klBack()" style="min-height:44px;padding:8px 20px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer;">&#9664; กลับ</button></div>
 <script>/* พิมพ์เสร็จ (หรือกดยกเลิก) = ปิดหน้านี้เอง กันงงว่าพิมพ์ไปแล้วหรือยัง (12 ธ.ค. 69) · iPhone ปิดเองไม่ได้ก็ค้างไว้เหมือนเดิม */
 window.addEventListener('afterprint',function(){setTimeout(function(){try{window.close();}catch(e){}},300);});
-<script>function klBack(){try{window.close();}catch(e){}
+function klBack(){try{window.close();}catch(e){}
 setTimeout(function(){var b=document.getElementById('klBack');if(b&&!document.getElementById('klBackTip'))b.insertAdjacentHTML('beforeend','<div id="klBackTip" style="font-size:13px;color:#64748b;margin-top:6px;">ปิดหน้านี้เองไม่ได้ — ปัดจากขอบซ้ายของจอไปทางขวา หรือปิดแอพแล้วเปิดใหม่</div>');},500);}<\/script>`;
 // ข้อมูลร้านยังโหลดไม่ได้ → ยังไม่พิมพ์ (ใบเสร็จจะไม่มีชื่อร้าน/บัญชี/QR) ปิดหน้าต่างที่เปิดรอไว้ แล้วลองโหลดใหม่
 function klSettingsNotReady(preWin) {
@@ -8436,6 +8437,7 @@ function printMultipleReceipts(invList, preWin) {
   // ใช้แม่แบบเดียวกับพิมพ์ทีละใบ — 1 ใบต่อ 1 หน้า A5 · QR ของแต่ละใบคิดตามยอดของใบนั้น
   const payloads = invList.map(inv => _promptpayPayload(CFG.promptpayId || '', U.invTotal(inv).total));
   const win = (preWin && !preWin.closed) ? preWin : window.open('', '_blank', 'width=620,height=900');
+  if (!win) { klPrintBlocked(); return; }
   win.document.write(`<!DOCTYPE html><html><head>
 <meta charset="utf-8">
 <title>ใบเสร็จรับเงิน (${invList.length} ใบ)</title>
@@ -8496,7 +8498,23 @@ function _promptpayPayload(rawId, amount) {
   return p+crc16(p);
 }
 
-async function printReceiptById(id) { const inv=await DB.getInvoice(id); if(inv)printReceiptData(inv); }
+// เปิดหน้าต่างทันทีตอนกด แล้วค่อยโหลดบิล — ถ้ารอเน็ตก่อน เบราว์เซอร์จะบล็อกหน้าต่างเงียบ ๆ (23 ธ.ค. 69 กดพิมพ์แล้วไม่ขึ้น)
+async function printReceiptById(id) {
+  const w = _openPrintWin('กำลังโหลดใบเสร็จ…');
+  if (!w) { klPrintBlocked(); return; }
+  try {
+    const inv = await DB.getInvoice(id);
+    if (w.closed) return;            // ปิดหน้าต่างไปก่อนโหลดเสร็จ = ไม่พิมพ์แล้ว
+    if (!inv) throw new Error('ไม่พบใบเสร็จนี้');
+    printReceiptData(inv, w);
+  } catch (e) {
+    _closePrintWin(w);
+    U.toast('เปิดหน้าพิมพ์ไม่สำเร็จ: ' + (e.message || e) + ' — ลองกดพิมพ์อีกครั้ง', 'error');
+  }
+}
+function klPrintBlocked() {
+  U.toast('หน้าต่างพิมพ์ถูกบล็อก — อนุญาตป๊อปอัป (Pop-ups) ให้เว็บนี้ แล้วกดพิมพ์ใหม่', 'error');
+}
 
 // ═══════════════════════════════════════
 //  แม่แบบใบเสร็จ — ใช้ร่วมกันทั้ง "พิมพ์ทีละใบ" และ "พิมพ์รวดเดียว"
@@ -8639,6 +8657,7 @@ function printReceiptData(inv, preWin) {
   if (klSettingsNotReady(preWin)) return;
   const t=U.invTotal(inv);
   const win = (preWin && !preWin.closed) ? preWin : window.open('','_blank','width=600,height=850');
+  if (!win) { klPrintBlocked(); return; }
   win.document.write(`<!DOCTYPE html><html><head>
 <meta charset="utf-8">
 <title>ใบเสร็จรับเงิน ${U.esc(inv.invoiceNo)}</title>
