@@ -2717,7 +2717,7 @@ function fabNewOrder() {
 // ── เวอร์ชันของโค้ดที่เครื่องนี้โหลดมาจริง ──
 // ใช้ดูว่าเครื่องได้โค้ดใหม่แล้วหรือยัง (ถ้าเลขไม่ตรงกับที่เพิ่งพุช = ยังใช้ของเก่าค้างอยู่)
 // ⚠️ ต้องเปลี่ยนพร้อมกับเลขใน sw.js ทุกครั้ง
-const APP_VERSION = 'v130';
+const APP_VERSION = 'v131';
 const APP_BUILD   = '12 ก.ย. 69';
 
 const PAGE_TITLES = { dashboard:'หน้าหลัก', orders:'ประวัติออเดอร์', invoices:'ใบเสร็จรับเงิน', customers:'ลูกค้า', products:'สินค้า', craftsmen:'จัดการช่างแต่ง', reports:'รายงาน', expenses:'รายจ่ายโรงงาน', settings:'ตั้งค่าร้าน', trash:'ถังขยะ', truck:'จัดขึ้นรถ' };
@@ -6247,8 +6247,7 @@ function printPendingOrders(ordersInput) {
   // รูปรถจากหน้า "จัดขึ้นรถ" (ถ้าจัดไว้) — ไปอยู่ที่ว่างข้างกล่องสรุปชนิดหีบ
   let truckSvgHtml = '';
   try { truckSvgHtml = truckPrintSvg(); } catch (e) { console.warn('truckPrintSvg', e); }
-  const win = window.open('','_blank','width=794,height=1123');
-  if (!win) { klPrintBlocked(); return; }
+  const win = klOpenWin('width=794,height=1123');
   win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8">
   <title>รายการออเดอร์วันนี้</title>
   <style>
@@ -8096,7 +8095,7 @@ function showReceiptPreview(invs, mode, andPrint = true) {
 // มือถือ/ซาฟารีจะมองว่าเป็นป๊อปอัปแล้วบล็อก บิลบันทึกแต่หน้าพิมพ์ไม่ขึ้น
 function _openPrintWin(msg) {
   let w = null;
-  try { w = window.open('', '_blank', 'width=620,height=900'); } catch (e) {}
+  try { w = klOpenWin('width=620,height=900'); } catch (e) {}
   if (w) { try { w.document.write('<meta charset="utf-8"><p style="font-family:sans-serif;padding:40px;color:#475569;font-size:16px;">' + (msg || 'กำลังออกบิล…') + '</p>'); w.document.close(); } catch (e) {} }
   return w;
 }
@@ -8436,8 +8435,7 @@ function printMultipleReceipts(invList, preWin) {
   if (klSettingsNotReady(preWin)) return;
   // ใช้แม่แบบเดียวกับพิมพ์ทีละใบ — 1 ใบต่อ 1 หน้า A5 · QR ของแต่ละใบคิดตามยอดของใบนั้น
   const payloads = invList.map(inv => _promptpayPayload(CFG.promptpayId || '', U.invTotal(inv).total));
-  const win = (preWin && !preWin.closed) ? preWin : window.open('', '_blank', 'width=620,height=900');
-  if (!win) { klPrintBlocked(); return; }
+  const win = (preWin && !preWin.closed) ? preWin : klOpenWin('width=620,height=900');
   win.document.write(`<!DOCTYPE html><html><head>
 <meta charset="utf-8">
 <title>ใบเสร็จรับเงิน (${invList.length} ใบ)</title>
@@ -8501,7 +8499,6 @@ function _promptpayPayload(rawId, amount) {
 // เปิดหน้าต่างทันทีตอนกด แล้วค่อยโหลดบิล — ถ้ารอเน็ตก่อน เบราว์เซอร์จะบล็อกหน้าต่างเงียบ ๆ (23 ธ.ค. 69 กดพิมพ์แล้วไม่ขึ้น)
 async function printReceiptById(id) {
   const w = _openPrintWin('กำลังโหลดใบเสร็จ…');
-  if (!w) { klPrintBlocked(); return; }
   try {
     const inv = await DB.getInvoice(id);
     if (w.closed) return;            // ปิดหน้าต่างไปก่อนโหลดเสร็จ = ไม่พิมพ์แล้ว
@@ -8512,8 +8509,19 @@ async function printReceiptById(id) {
     U.toast('เปิดหน้าพิมพ์ไม่สำเร็จ: ' + (e.message || e) + ' — ลองกดพิมพ์อีกครั้ง', 'error');
   }
 }
-function klPrintBlocked() {
-  U.toast('หน้าต่างพิมพ์ถูกบล็อก — อนุญาตป๊อปอัป (Pop-ups) ให้เว็บนี้ แล้วกดพิมพ์ใหม่', 'error');
+// เปิดหน้าต่างพิมพ์ — ถ้าเบราว์เซอร์บล็อกป๊อปอัป (23 ธ.ค. 69 Edge เครื่องร้าน) เปิดทับเต็มจอในแอพแทน
+// กรอบในแอพใช้แทนหน้าต่างได้ทุกอย่าง: close() = เอากรอบออก (ปุ่มกลับ / ปิดเองหลังพิมพ์ ใช้ close() อยู่แล้ว)
+function klOpenWin(features) {
+  let w = null;
+  try { w = window.open('', '_blank', features); } catch (e) {}
+  if (w) return w;
+  document.getElementById('klPrintFrame')?.remove();
+  const f = document.createElement('iframe');
+  f.id = 'klPrintFrame';
+  f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:20000;';
+  document.body.appendChild(f);
+  f.contentWindow.close = () => f.remove();
+  return f.contentWindow;
 }
 
 // ═══════════════════════════════════════
@@ -8656,8 +8664,7 @@ function receiptPageHtml(inv, qrId, opt) {
 function printReceiptData(inv, preWin) {
   if (klSettingsNotReady(preWin)) return;
   const t=U.invTotal(inv);
-  const win = (preWin && !preWin.closed) ? preWin : window.open('','_blank','width=600,height=850');
-  if (!win) { klPrintBlocked(); return; }
+  const win = (preWin && !preWin.closed) ? preWin : klOpenWin('width=600,height=850');
   win.document.write(`<!DOCTYPE html><html><head>
 <meta charset="utf-8">
 <title>ใบเสร็จรับเงิน ${U.esc(inv.invoiceNo)}</title>
