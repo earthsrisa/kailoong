@@ -216,7 +216,7 @@ async function startOrders(full) {
   const v = await KLStore.get('orders');
   _ordP = (v && Array.isArray(v.rows)) ? { rows: new Map(v.rows.map(r => [String(r.id), r])), maxTs: v.maxTs || 0, fullAt: v.fullAt || 0 } : null;
   if (_ordP) render();     // โชว์ของในเครื่องก่อน ไม่ต้องรอเน็ต
-  if (full || !_ordP || !_ordP.rows.size || Date.now() - _ordP.fullAt > ORD_FULL_EVERY) {
+  if (full || !_ordP || !_ordP.rows.size) {
     // source:'server' — get() ธรรมดาตอนเน็ตหลุดคืน "ผลว่าง" จากแคช
     let snap = null;
     try { snap = await withTimeout(db.collection('orders').get({ source: 'server' }), 20000, 'หมดเวลารอข้อมูล'); }
@@ -226,7 +226,11 @@ async function startOrders(full) {
       snap.docs.forEach(_ordMerge); _ordSave();
     }
   }
-  _lastAt = Date.now(); render();
+  else if (Date.now() - _ordP.fullAt > ORD_FULL_EVERY) {   // ครบ 6 ชม. = ดึงทั้งหมดเบื้องหลัง ไม่ให้ของใหม่ต้องรอ
+    const t0 = Date.now();
+    db.collection('orders').get({ source: 'server' }).then(snap => { snap.docs.forEach(_ordMerge); _ordP.fullAt = t0; _ordSave(); render(); }).catch(() => {});
+  }
+  render();
   const since = firebase.firestore.Timestamp.fromMillis(Math.max(1, _ordP.maxTs));
   _unsub = db.collection('orders').where('updatedAt', '>', since).onSnapshot(snap => {
     if (snap.metadata.fromCache && snap.empty) return;
@@ -482,11 +486,14 @@ async function refreshAll() {
   catch (e) { showTip('⚠️ ดึงข้อมูลไม่สำเร็จ เช็คเน็ตแล้วกด ↻ อีกครั้ง'); }
   finally { _busy = false; b.classList.remove('spin'); }
 }
-// กลับมาเปิดหลังพักไว้ ≥1 นาที → ต่อตัวฟังใหม่ (มือถือชอบตัดท่อตอนพักแอพ)
+// กลับมาเปิดหลังพักไว้ ≥5 วิ (เดิม 1 นาที) → ต่อตัวฟังใหม่ (มือถือชอบตัดท่อตอนพักแอพ)
 let _hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { _hiddenAt = Date.now(); return; }
-  if (_hiddenAt && Date.now() - _hiddenAt >= 60000 && db) { _hiddenAt = 0; startOrders(false).catch(() => {}); loadRef(false); }
+  const ms = _hiddenAt ? Date.now() - _hiddenAt : 0; _hiddenAt = 0;
+  if (ms < 5000 || !db) return;
+  startOrders(false).catch(() => {}); loadRef(false);
+  if (ms >= 20000 && navigator.onLine && !_busy) db.disableNetwork().catch(() => {}).then(() => db.enableNetwork()).catch(() => {});   // ท่อเดิมมักตายแล้ว
 });
 
 window.addEventListener('DOMContentLoaded', async () => {

@@ -1493,6 +1493,18 @@ function saveCraftsmenCache(list) {
   try { localStorage.setItem(CRAFTSMEN_CACHE_KEY, JSON.stringify(list || [])); } catch (e) {}
 }
 
+// ดึงทุกใบเบื้องหลัง (กันพลาดทุก 6 ชม.) แล้วรวมเข้าชุดเดิม — ตัวฟังสดทำงานไปพร้อมกัน ไม่ต้องรอ
+let _ordBgRun = false;
+function _ordBgFull() {
+  if (_ordBgRun) return; _ordBgRun = true;
+  const t0 = Date.now();
+  db.collection('orders').get({ source: 'server' }).then(snap => {
+    if (!_ordP) return;
+    let ch = false; snap.docs.forEach(d => { if (_ordMerge(d)) ch = true; });
+    _ordP.fullAt = t0; _ordSave(); if (ch) _ordEmit();
+  }).catch(e => console.warn('orders bg full:', e)).finally(() => { _ordBgRun = false; });
+}
+
 // ── Real-time orders listener ──
 // opt.full = ดึงทุกใบจากเซิร์ฟเวอร์ใหม่ (ปุ่ม ↻) — คืน promise: true = ได้ข้อมูลจากเซิร์ฟเวอร์แล้ว
 function startOrdersListener(opt) {
@@ -1507,7 +1519,7 @@ function startOrdersListener(opt) {
         ? { rows: new Map(v.rows.map(r => [String(r.id), r])), maxTs: v.maxTs || 0, fullAt: v.fullAt || 0 } : null;
       if (_ordP) _ordEmit();   // โชว์ของในเครื่องก่อนเลย ไม่ต้องรอเน็ต
       // ชุดในเครื่องว่างเปล่า = น่าจะเคยเก็บผลว่างผิด ๆ ไว้ → ดึงทั้งหมดใหม่ ไม่รอครบเวลา
-      if ((opt && opt.full) || !_ordP || !_ordP.rows.size || Date.now() - _ordP.fullAt > ORD_FULL_EVERY) {
+      if ((opt && opt.full) || !_ordP || !_ordP.rows.size) {
         // source:'server' — get() ธรรมดาตอนเน็ตหลุดคืน "ผลว่าง" จากแคช → เดิมเก็บลงเครื่อง งานช่างหายจากจอหลายชั่วโมง
         let snap = null;
         try { snap = await klRead(() => db.collection('orders').get({ source: 'server' }), 'orders'); }
@@ -1520,6 +1532,7 @@ function startOrdersListener(opt) {
         }
       }
       if (stopped) return fresh;
+      if (Date.now() - _ordP.fullAt > ORD_FULL_EVERY) _ordBgFull();   // ครบ 6 ชม. = ดึงทั้งหมดเบื้องหลัง ไม่ให้งานใหม่ต้องรอ
       const since = firebase.firestore.Timestamp.fromMillis(Math.max(1, _ordP.maxTs));
       const unsub = db.collection('orders').where('updatedAt', '>', since).onSnapshot(snap => {
         let ch = false; snap.docs.forEach(d => { if (_ordMerge(d)) ch = true; });
@@ -3138,12 +3151,16 @@ async function refreshData() {
     if (btn) btn.innerHTML = '<i class="fa-solid fa-rotate-right"></i>';
   }
 }
-// กลับมาเปิดแอพหลังพักหน้าจอ/สลับแอพ ≥ 1 นาที → ต่อตัวฟังออเดอร์ใหม่ (ถามเฉพาะที่เปลี่ยน อ่านน้อย)
+// กลับมาเปิดแอพหลังพักหน้าจอ/สลับแอพ ≥ 5 วิ (เดิม 1 นาที) → ต่อตัวฟังออเดอร์ใหม่ (ถามเฉพาะที่เปลี่ยน อ่านน้อย)
 // มือถือ (โดยเฉพาะแอนดรอยด์) แช่แข็งแอพที่อยู่เบื้องหลัง ตัวฟังข้อมูลอาจหลุดเงียบ ๆ ไม่ error
 let _klHiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { _klHiddenAt = Date.now(); return; }
-  if (_klHiddenAt && Date.now() - _klHiddenAt >= 60000 && _ordP) { _klHiddenAt = 0; startOrdersListener(); }
+  const ms = _klHiddenAt ? Date.now() - _klHiddenAt : 0; _klHiddenAt = 0;
+  if (ms < 5000 || !_ordP) return;
+  startOrdersListener();
+  // พักนาน = ท่อเน็ตเดิมมักตายแล้ว → ตัดต่อใหม่เลย (รายการที่ช่างกดค้างไว้ยังอยู่ในคิว ส่งต่อเองหลังต่อติด)
+  if (ms >= 20000 && navigator.onLine && !_refreshing && !_ordBgRun) db.disableNetwork().catch(() => {}).then(() => db.enableNetwork()).catch(() => {});
 });
 
 // ═══════════════════════════════════════
@@ -3342,7 +3359,7 @@ klRegisterSW();
     <h1>🔨 หน้าช่างแต่ง</h1>
     <div class="sub">
       <span class="live-dot"></span>อัปเดต real-time
-      <span id="klVer" style="opacity:.6;margin-left:6px;">· v132</span>
+      <span id="klVer" style="opacity:.6;margin-left:6px;">· v133</span>
     </div>
   </div>
   <button id="pushBtn" class="off" onclick="craftPushToggle()" title="แจ้งเตือนงานใหม่" aria-label="แจ้งเตือนงานใหม่">
