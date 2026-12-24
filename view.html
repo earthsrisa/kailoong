@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" style="background:#eef2f7">
+<html lang="th" style="background:#f0f2f5">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="ออเดอร์">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#1a2332">
 <link rel="apple-touch-icon" sizes="180x180" href="/view-icon-180.png">
 <!-- หน้าดูรายการออเดอร์สำหรับคนงานทั่วไป (เจ้าของขอ 3 พ.ย. 69)
      ดูอย่างเดียว: ไม่มีราคา ไม่มีปุ่มกด ไม่เขียนอะไรลงฐานข้อมูล
@@ -23,59 +23,123 @@
 <script defer src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
 <style>
+  /* หน้าตาเข้าชุดกับหน้าหลักของแอดมิน (24 ธ.ค. 69) — ตัวหนังสือ ≥13px, ปุ่มสูง 44px */
   * { box-sizing:border-box; }
-  body { margin:0; background:#eef2f7; color:#0f172a; font-family:'Sarabun',system-ui,-apple-system,'Segoe UI',sans-serif; -webkit-text-size-adjust:100%; }
-  .top { position:sticky; top:0; z-index:10; background:#0f766e; color:#fff; padding:calc(10px + env(safe-area-inset-top)) 16px 12px; box-shadow:0 2px 10px rgba(0,0,0,.15); }
-  .top .row1 { display:flex; align-items:center; gap:10px; }
-  .top h1 { margin:0; font-size:20px; font-weight:800; flex:1; }
-  .top .sub { font-size:13.5px; color:#ccfbf1; margin-top:2px; }
-  .rf { border:0; background:rgba(255,255,255,.18); color:#fff; border-radius:10px; width:42px; height:42px; font-size:20px; cursor:pointer; }
-  .rf.bell { font-size:18px; } .rf.bell.on { background:#fde047; } .rf.busy { opacity:.5; pointer-events:none; }
-  .rf.share { display:flex; align-items:center; justify-content:center; }
-  .toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 18px; border-radius:12px; font-size:15px; font-weight:600; z-index:50; box-shadow:0 4px 14px rgba(0,0,0,.25); }
-  .rf.back { display:flex; align-items:center; justify-content:center; text-decoration:none; font-weight:800; }
-  .rf.spin { animation:sp .8s linear infinite; }
+  body { margin:0; background:#f0f2f5; color:#0f172a; font-family:'Sarabun',system-ui,-apple-system,'Segoe UI',sans-serif; -webkit-text-size-adjust:100%; }
+  button { font-family:inherit; }
+  .top { position:sticky; top:0; z-index:10; background:#1a2332; color:#fff; padding:calc(12px + env(safe-area-inset-top)) 14px 12px; box-shadow:0 2px 10px rgba(0,0,0,.15); }
+  .top .row1 { display:flex; align-items:center; gap:8px; max-width:720px; margin:0 auto; }
+  .top .ttl { flex:1; min-width:0; }
+  .top h1 { margin:0; font-size:22px; font-weight:800; line-height:1.25; }
+  .top .sub { font-size:14px; color:#cbd5e1; line-height:1.4; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#94a3b8; margin-right:5px; vertical-align:1px; }
+  .dot.on { background:#22c55e; }
+  .rf { flex:none; display:flex; align-items:center; justify-content:center; text-decoration:none; border:1px solid #3d4d66; background:#26344a; color:#fff; border-radius:11px; width:44px; height:44px; padding:0; font-size:21px; font-weight:800; cursor:pointer; }
+  .rf:active { transform:scale(.96); }
+  .rf.bell.on { background:#fde047; border-color:#fde047; color:#1a2332; } .rf.busy { opacity:.5; pointer-events:none; }
+  .rf.spin svg { animation:sp .8s linear infinite; }
   @keyframes sp { to { transform:rotate(360deg); } }
-  .wrap { padding:12px 12px calc(30px + env(safe-area-inset-bottom)); max-width:720px; margin:0 auto; }
-  /* สายส่ง = หัวแถบสี · ลูกค้าแต่ละคน = การ์ดแยกของตัวเอง (เจ้าของขอ 3 พ.ย. 69 ว่าชื่อลูกค้าปนกัน ดูยาก) */
-  .route { margin-bottom:20px; }
-  .route-h { display:flex; align-items:center; gap:8px; padding:11px 14px; margin-bottom:8px; border-radius:14px; color:#fff; box-shadow:0 1px 4px rgba(15,23,42,.12); }
-  .route-h .n { flex:1; font-size:18px; font-weight:800; text-shadow:0 1px 2px rgba(0,0,0,.25); }
-  .route-h .c { font-size:14px; font-weight:800; background:rgba(255,255,255,.9); color:#0f172a; border-radius:10px; padding:2px 10px; }
-  .cust { background:#fff; border-radius:14px; margin:0 0 10px 12px; overflow:hidden; border:1px solid #dbe3ec; border-left:5px solid #94a3b8; box-shadow:0 1px 3px rgba(15,23,42,.06); }
-  .cust-h { display:flex; align-items:center; gap:10px; padding:9px 12px; background:#f1f5f9; border-bottom:1px solid #e2e8f0; }
-  .cust-h .who { flex:1; min-width:0; }
-  .cust-h .nm { display:inline-block; max-width:100%; font-size:18px; font-weight:800; line-height:1.3; color:#fff; border-radius:10px; padding:3px 12px; margin-bottom:3px; overflow-wrap:anywhere; }
-  .cust-h .dt { display:block; font-size:13px; color:#64748b; }
-  .cust-h .cc { font-size:14px; font-weight:800; color:#334155; white-space:nowrap; }
-  .cust-b { padding:2px 12px 4px; }
-  .ready { font-size:12.5px; font-weight:700; background:#fef9c3; color:#854d0e; border-radius:10px; padding:1px 9px; margin-left:4px; }
-  .it { display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px dashed #e2e8f0; }
+  .menu-w { position:relative; flex:none; }
+  .menu { position:absolute; right:0; top:50px; min-width:236px; background:#fff; border-radius:13px; padding:5px; box-shadow:0 10px 30px rgba(15,23,42,.3); }
+  .menu[hidden] { display:none; }
+  .menu button { display:block; width:100%; min-height:48px; padding:8px 14px; border:0; border-radius:10px; background:none; color:#0f172a; font-size:16px; font-weight:600; text-align:left; cursor:pointer; }
+  .menu button:active { background:#eef2f7; }
+  .toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 18px; border-radius:12px; font-size:15px; font-weight:600; z-index:50; box-shadow:0 4px 14px rgba(0,0,0,.25); }
+  .wrap { padding:12px 12px calc(30px + env(safe-area-inset-bottom)); max-width:744px; margin:0 auto; }
+  .tabs { display:flex; background:#e2e8f0; border-radius:12px; padding:3px; margin-bottom:10px; }
+  .tabs button { flex:1; min-height:44px; border:0; border-radius:10px; background:none; color:#475569; font-size:16px; font-weight:700; cursor:pointer; }
+  .tabs button.on { background:#fff; color:#0f172a; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:12px; }
+  .chips button { display:flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; border-radius:22px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-size:15px; font-weight:700; cursor:pointer; }
+  .chips button.on { background:#1a2332; border-color:#1a2332; color:#fff; }
+  .chips u { width:11px; height:11px; border-radius:50%; }
+  /* สายส่ง = หัวแถบสีอ่อน · ลูกค้าแต่ละคน = การ์ดแยก กรอบสีประจำลูกค้า (เจ้าของขอ 3 พ.ย. 69 ว่าชื่อลูกค้าปนกัน ดูยาก) */
+  .route-h { display:flex; align-items:center; gap:8px; padding:9px 12px; margin:4px 0 9px; border-radius:10px; border-left:6px solid var(--rc); background:#fff; font-size:16px; position:relative; overflow:hidden; }
+  .route-h::before { content:""; position:absolute; top:0; right:0; bottom:0; left:0; background:var(--rc); opacity:.2; }
+  .route-h > * { position:relative; }
+  .route-h .n { flex:1; font-size:18px; font-weight:800; }
+  .cust { background:#fff; border:2px solid var(--cc); border-left-width:6px; border-radius:13px; padding:8px 11px 6px; margin-bottom:12px; }
+  .cust-h { display:flex; align-items:center; flex-wrap:wrap; gap:6px 8px; padding-bottom:8px; border-bottom:1px solid #e2e8f0; }
+  .nm { font-size:18px; font-weight:800; line-height:1.3; border-radius:9px; padding:3px 12px; min-width:0; overflow-wrap:anywhere; }
+  .cust-h .dt { font-size:14px; color:#64748b; white-space:nowrap; }
+  .new { background:#dc2626; color:#fff; font-size:13px; font-weight:700; border-radius:7px; padding:2px 8px; }
+  .st { margin-left:auto; font-size:14px; font-weight:700; white-space:nowrap; border-radius:8px; padding:3px 9px; background:#fef3c7; color:#92400e; }
+  .st.ok { background:#dcfce7; color:#166534; }
+  .it { display:flex; align-items:center; gap:9px; min-height:46px; padding:5px 0; border-top:1px solid #f1f5f9; }
   .it:first-of-type { border-top:0; }
-  .it .lb { flex:1; min-width:0; font-size:16px; font-weight:600; line-height:1.4; }
-  .it .note { display:block; font-size:13px; font-weight:400; color:#b45309; }
-  .it .q { font-size:20px; font-weight:800; min-width:34px; text-align:right; }
-  .bd { display:inline-block; font-size:12.5px; font-weight:700; border-radius:10px; padding:1px 8px; margin-left:4px; white-space:nowrap; vertical-align:1px; }
-  .bd.done { background:#dcfce7; color:#15803d; }
-  .bd.part { background:#fef3c7; color:#b45309; }
-  .bd.not  { background:#f1f5f9; color:#64748b; }
+  .it .lb { flex:1; min-width:0; font-size:17px; font-weight:600; line-height:1.35; overflow-wrap:anywhere; }
+  .note { display:block; font-size:14px; font-weight:600; color:#b45309; }
+  .it .q { font-size:22px; font-weight:800; min-width:24px; text-align:right; }
+  .bd { flex:none; font-size:13px; font-weight:700; border-radius:7px; padding:2px 8px; white-space:nowrap; }
+  .bd.done { background:#dcfce7; color:#166534; }
+  .bd.part { background:#fef3c7; color:#92400e; }
+  .bd.not  { background:#ffedd5; color:#9a3412; }
   .bd.acc  { background:#e0e7ff; color:#4338ca; }
-  .empty, .msg { text-align:center; color:#64748b; padding:50px 16px; font-size:16px; }
-  .tip { margin:0 0 12px; padding:10px 14px; border-radius:12px; background:#eff6ff; color:#1e40af; font-size:14px; font-weight:600; }
+  /* ตามชนิดหีบ */
+  .kd { display:flex; align-items:center; gap:12px; background:#fff; border:1px solid #d5dde6; border-radius:13px; padding:11px 12px; margin-bottom:9px; }
+  .kd .kn { flex:none; min-width:34px; text-align:center; font-size:28px; font-weight:800; line-height:1.1; }
+  .kd .kb { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .kd .kt { font-size:18px; font-weight:800; line-height:1.3; }
+  .kd .kv { font-size:15px; color:#334155; line-height:1.45; margin-top:2px; }
+  .kd .kv b { color:#0f172a; }
+  .sec { font-size:18px; font-weight:800; margin:22px 0 9px; }
+  .sec small { font-size:15px; font-weight:600; color:#475569; margin-left:4px; }
+  .sn { display:flex; align-items:center; gap:10px; background:#fff; border:1px solid #d5dde6; border-radius:12px; padding:10px 12px; margin-bottom:8px; }
+  .sn .nm { font-size:16px; max-width:42%; }
+  .sn .t { flex:1; min-width:0; font-size:15.5px; line-height:1.4; overflow-wrap:anywhere; }
+  .sn .t small { display:block; font-size:14px; color:#64748b; }
+  .sn .c { font-size:16px; font-weight:800; white-space:nowrap; }
+  .allok { text-align:center; padding:34px 12px 24px; }
+  .allok .ck { width:70px; height:70px; border-radius:50%; background:#dcfce7; color:#16a34a; margin:0 auto 12px; display:flex; align-items:center; justify-content:center; }
+  .allok b { display:block; font-size:22px; font-weight:800; }
+  .allok small { font-size:15px; color:#64748b; }
+  .ask { display:flex; align-items:center; gap:11px; background:#fff; border:1px solid #cbd5e1; border-radius:13px; padding:12px; }
+  .ask .t { flex:1; font-size:16px; font-weight:700; line-height:1.4; }
+  .ask .t small { display:block; font-size:14px; font-weight:400; color:#64748b; }
+  .ask button { flex:none; min-height:44px; padding:0 20px; border:0; border-radius:11px; background:#2563eb; color:#fff; font-size:16px; font-weight:700; cursor:pointer; }
+  /* รอโหลด: รถวิ่ง (อยู่ใน HTML เลย ขึ้นทันทีไม่ต้องรอสคริปต์) */
+  .ld { text-align:center; padding:70px 16px 40px; }
+  .ld .road { position:relative; width:230px; height:78px; margin:0 auto 18px; overflow:hidden; }
+  .ld .car { position:absolute; left:50%; bottom:11px; margin-left:-29px; font-size:58px; line-height:1; animation:ldb .45s ease-in-out infinite alternate; }
+  .ld .puff { position:absolute; right:42px; bottom:14px; font-size:20px; line-height:1; animation:ldp .9s ease-out infinite; }
+  .ld .line { position:absolute; left:-40px; right:0; bottom:0; height:5px; border-radius:3px; background:repeating-linear-gradient(90deg,#94a3b8 0 22px,transparent 22px 40px); animation:ldr .45s linear infinite; }
+  .ld b { display:block; font-size:19px; font-weight:800; }
+  .ld small { display:block; font-size:15px; color:#64748b; margin-top:3px; min-height:23px; }
+  .ld button, .msg button { margin-top:16px; min-height:46px; padding:0 26px; border:0; border-radius:12px; background:#2563eb; color:#fff; font-size:16px; font-weight:700; cursor:pointer; }
+  @keyframes ldb { from { transform:translateY(0) rotate(-1deg); } to { transform:translateY(-5px) rotate(1deg); } }
+  @keyframes ldr { to { transform:translateX(40px); } }
+  @keyframes ldp { from { opacity:.9; transform:translateX(0) scale(.6); } to { opacity:0; transform:translateX(34px) scale(1.2); } }
+  .msg { text-align:center; color:#64748b; padding:50px 16px; font-size:16px; }
+  .tip { margin:0 0 12px; padding:10px 14px; border-radius:12px; background:#eff6ff; color:#1e40af; font-size:15px; font-weight:600; }
 </style>
 </head>
 <body>
 <div class="top">
   <div class="row1">
     <a class="rf back" id="backAdmin" href="/" aria-label="กลับหน้าแอดมิน" style="display:none">&#8592;</a>
-    <h1>รายการรอส่ง</h1>
-    <button class="rf share" onclick="shareLink()" aria-label="แชร์ลิงก์หน้านี้"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button>
+    <div class="ttl"><h1 id="ttl">รอส่ง</h1><div class="sub" id="sub">กำลังโหลด...</div></div>
     <button class="rf bell" id="pushBtn" onclick="vpToggle()" aria-label="แจ้งเตือนออเดอร์ใหม่" style="display:none"></button>
-    <button class="rf" id="rfBtn" onclick="refreshAll()" aria-label="ดึงข้อมูลใหม่">&#8635;</button>
+    <div class="menu-w">
+      <button class="rf" id="rfBtn" onclick="menuToggle(event)" aria-label="เมนูเพิ่มเติม" aria-haspopup="true">&#8942;</button>
+      <div class="menu" id="menu" hidden>
+        <button onclick="refreshAll()">ดึงข้อมูลใหม่ทั้งหมด</button>
+        <button onclick="shareLink()">แชร์ลิงก์หน้านี้ให้คนงาน</button>
+      </div>
+    </div>
   </div>
-  <div class="sub" id="sub">กำลังโหลด...</div>
 </div>
-<div class="wrap" id="list"><div class="msg">กำลังโหลด...</div></div>
+<div class="wrap" id="list"><div class="ld" id="ld">
+  <div class="road"><span class="puff">💨</span><span class="car">🚚</span><span class="line"></span></div>
+  <b>กำลังไปเอาออเดอร์มาให้...</b><small id="ldMsg">รอแป๊บเดียวครับ</small>
+</div></div>
+<script>
+// บอกคนรอว่าเกิดอะไรขึ้น (เขียนแบบเก่าล้วน ๆ มือถือเก่ามากก็ต้องอ่านได้ — ถ้าสคริปต์หลักพัง ตรงนี้ยังทำงาน)
+(function () {
+  function say(t, btn) { var m = document.getElementById('ldMsg'); if (m) m.innerHTML = t + (btn ? '<br><button onclick="location.reload()">ลองใหม่</button>' : ''); }
+  setTimeout(function () { say('เน็ตช้านิดนึง กำลังต่อให้อยู่...'); }, 4000);
+  setTimeout(function () { say(window._viewOk ? 'เน็ตช้ามาก ลองขยับไปที่สัญญาณดีกว่านี้' : 'มือถือเครื่องนี้เปิดไม่ขึ้น ลองเปิดลิงก์ด้วย Chrome หรือ Safari', true); }, 12000);
+})();
+</script>
 
 <script>
 // ── เว็บจริง หรือ เว็บทดสอบ ── ⚠️ รายชื่อต้องตรงกับใน index.html / craft.html
@@ -137,12 +201,68 @@ function isAccessory(name) {
   if (p) return String(p).trim() !== 'โลง';
   return ACC_HINTS.some(k => (name || '').includes(k));
 }
-function itemLabel(i) {
+function itemVariant(i) {   // สี + เส้น + อื่น ๆ (ไม่มีชื่อหีบ)
   const isChrist = i.trimColor === 'คริสต์' || i.style === 'คริสต์';
-  return (i.productName || '')
-    + (i.color && i.color !== '-' ? ' (' + i.color + ')' : '')
-    + (isChrist ? ' ✝คริสต์' : (i.trimColor && i.trimColor !== '-' ? ' เส้น' + i.trimColor : ''))
-    + (i.extra ? ' ' + i.extra : '');
+  return [i.color && i.color !== '-' ? i.color : '',
+    isChrist ? '✝คริสต์' : (i.trimColor && i.trimColor !== '-' ? 'เส้น' + i.trimColor : ''), i.extra || ''].filter(Boolean).join(' ');
+}
+function itemLabel(i) { return [i.productName || '', itemVariant(i)].filter(Boolean).join(' '); }
+
+// ── อ่านข้อมูลทางลัด (REST) — ไม่ต้องรอตัว Firebase โหลด/ต่อท่อ ใช้ตอนเปิดหน้า · อัปเดตสดหลังจากนั้นใช้ onSnapshot เหมือนเดิม ──
+const REST = 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_CONFIG.projectId + '/databases/(default)/documents';
+let _quota = false;   // true = เกินโควตาอ่านฟรีของวัน (429)
+function restVal(v) {
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('timestampValue' in v) return Date.parse(v.timestampValue.replace(/(\.\d{3})\d+/, '$1'));   // ตัดเหลือมิลลิวินาที เท่ากับ toMillis()
+  if ('mapValue' in v) return restMap(v.mapValue.fields);
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(restVal);
+  return null;
+}
+function restMap(f) { const o = {}; for (const k in (f || {})) o[k] = restVal(f[k]); return o; }
+const restDoc = d => ({ id: decodeURIComponent(d.name.split('/').pop()), ...restMap(d.fields) });
+async function restFetch(url, body) {
+  let err;
+  for (const ms of [6000, 10000, 15000]) {   // ค้าง = ตัดแล้วขอใหม่
+    const ac = window.AbortController ? new AbortController() : null;
+    const t = setTimeout(() => ac && ac.abort(), ms);
+    try {
+      // text/plain = เบราว์เซอร์ไม่ต้องถามสิทธิ์ก่อน 1 รอบ (ประหยัดไปครึ่งเวลา)
+      const r = await withTimeout(fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), signal: ac ? ac.signal : undefined } : { signal: ac ? ac.signal : undefined })
+        .then(async r => ({ ok: r.ok, status: r.status, j: await r.json() })), ms + 500);
+      if (r.ok) { _quota = false; return r.j; }
+      err = new Error('HTTP ' + r.status);
+      if (r.status === 429) { _quota = true; break; }
+      if (r.status < 500) break;
+    } catch (e) { err = e; if (navigator.onLine === false) break; }
+    finally { clearTimeout(t); }
+  }
+  throw err;
+}
+// ทางลัดใช้ไม่ได้ (ไม่ใช่เพราะโควตา) → ใช้ตัว Firebase แทน
+let _dbOk; const dbReady = new Promise(r => { _dbOk = r; });
+async function viaSdk(err, q) {
+  if (_quota || navigator.onLine === false) throw err;
+  await withTimeout(dbReady, 10000);
+  const plain = d => { const x = { id: d.id, ...d.data() }; if (x.updatedAt && x.updatedAt.toMillis) x.updatedAt = x.updatedAt.toMillis(); return x; };
+  return (await withTimeout(q().get({ source: 'server' }), 15000)).docs.map(plain);
+}
+async function restList(col, fields) {
+  const out = []; let tok = '';
+  do {
+    const j = await restFetch(REST + '/' + col + '?pageSize=300&key=' + FIREBASE_CONFIG.apiKey + fields.map(f => '&mask.fieldPaths=' + f).join('') + (tok ? '&pageToken=' + encodeURIComponent(tok) : ''));
+    (j.documents || []).forEach(d => out.push(restDoc(d))); tok = j.nextPageToken || '';
+  } while (tok);
+  return out;
+}
+const ORD_FIELDS = ['id', 'customerId', 'customerName', 'createdAt', 'updatedAt', 'items', 'craftStatus', 'deliveryStatus', 'isDelivered', 'deliveredAt', 'isDeleted'];
+async function restOrders(field, op, value) {
+  const j = await restFetch(REST + ':runQuery?key=' + FIREBASE_CONFIG.apiKey, { structuredQuery: {
+    from: [{ collectionId: 'orders' }], select: { fields: ORD_FIELDS.map(fieldPath => ({ fieldPath })) },
+    where: { fieldFilter: { field: { fieldPath: field }, op, value } } } });
+  return j.filter(x => x.document).map(x => restDoc(x.document));
 }
 
 // ── ข้อมูลประกอบ: สายส่งของลูกค้า + สีสาย + หน่วยสินค้า ──
@@ -150,29 +270,31 @@ function itemLabel(i) {
 const REF_KEY = 'kl_view_ref_' + FIREBASE_CONFIG.projectId, REF_EVERY = 6 * 3600 * 1000;
 let _ref = { routes: {}, colors: {}, products: {}, at: 0 };
 try { const r = JSON.parse(localStorage.getItem(REF_KEY) || 'null'); if (r && r.routes) _ref = r; } catch (e) {}
+let _refTry = 0;
 async function loadRef(force) {
   if (!force && _ref.at && _ref.stickers && Date.now() - _ref.at < REF_EVERY) return;   // ของเก่าไม่มีสีสติ๊กเกอร์ = ดึงใหม่
   try {
+    // ขอเฉพาะช่องที่ใช้ (ไม่เอาเบอร์/ที่อยู่ลูกค้ามาไว้ในเครื่องคนงาน)
     const [cs, ps, rc] = await Promise.all([
-      withTimeout(db.collection('customers').get({ source: 'server' }), 15000),
-      withTimeout(db.collection('products').get({ source: 'server' }), 15000),
-      withTimeout(db.collection('settings').doc('routeColors').get({ source: 'server' }), 15000).catch(() => null),
+      restList('customers', ['name', 'route', 'stickerColor', 'isDeleted']).catch(e => viaSdk(e, () => db.collection('customers'))),
+      restList('products', ['name', 'unit', 'isDeleted']).catch(e => viaSdk(e, () => db.collection('products'))),
+      restFetch(REST + '/settings/routeColors?key=' + FIREBASE_CONFIG.apiKey).then(restDoc).catch(() => null),
     ]);
     const routes = {}, products = {}, stickers = {};
-    cs.docs.forEach(d => {
-      const c = d.data(); const r = String(c.route || '').replace(/\s+/g, ' ').trim(); if (r) routes[d.id] = r;
+    cs.forEach(c => {
+      const r = String(c.route || '').replace(/\s+/g, ' ').trim(); if (r) routes[c.id] = r;
       if (c.isDeleted !== true) stickers[String(c.name || '').trim()] = custStickerName(c);   // '' = ไม่มีสติ๊กเกอร์
     });
-    ps.docs.forEach(d => { const p = d.data(); if (p.isDeleted !== true && p.name) products[p.name] = p.unit || 'โลง'; });
-    const colors = (rc && rc.exists && rc.data().value) || _ref.colors || {};
+    ps.forEach(p => { if (p.isDeleted !== true && p.name) products[p.name] = p.unit || 'โลง'; });
+    const colors = (rc && rc.value) || _ref.colors || {};
     _ref = { routes, colors, products, stickers, at: Date.now() };
     try { localStorage.setItem(REF_KEY, JSON.stringify(_ref)); } catch (e) {}
     render();
-  } catch (e) { console.warn('loadRef:', e); }
+  } catch (e) { console.warn('loadRef:', e); if (!_ref.at && navigator.onLine !== false && ++_refTry <= 4) setTimeout(() => loadRef(true), 3000); }   // เครื่องใหม่ยังไม่มีสายส่ง/สี = ลองอีก
 }
 
-// ── ออเดอร์: ใช้ที่เก็บในเครื่องชุดเดียวกับหน้าแอดมิน/หน้าช่าง + ฟังเฉพาะที่เปลี่ยน ──
-// ⚠️ รูปแบบที่เก็บต้องตรงกับ DB._persist ใน index.html และ KLStore ใน craft.html
+// ── ออเดอร์: เก็บเฉพาะ "ยังไม่ส่ง + ที่เปลี่ยนใน 2 วัน" (เดิมโหลดทุกใบ 500+ ใบ คนงานเปิดแล้วรอนาน/ค้าง และกินโควตา) ──
+// ที่เก็บของหน้านี้แยกช่อง 'orders_view' — ⚠️ ห้ามเขียนลงช่อง 'orders' (หน้าแอดมิน/ช่างใช้ร่วมกัน ต้องมีครบทุกใบ) อ่านอย่างเดียวได้
 const KLStore = {
   _p: null,
   _open() {
@@ -198,47 +320,96 @@ const KLStore = {
     try { d.transaction('cols', 'readwrite').objectStore('cols').put(v, this._key(col)); } catch (e) {}
   },
 };
-const ORD_FULL_EVERY = 6 * 3600 * 1000;
-let _ordP = null, _unsub = null, _lastAt = 0;
+const RECENT = 2 * 864e5, QUICK_EVERY = 3600 * 1000;   // เปิดหลังเกิน 1 ชม. = ดึงชุดเล็กใหม่ (อ่านราว 10–30 ใบ)
+let _ordP = null, _unsub = null, _lastAt = 0, _live = false;   // _live = ข้อมูลบนจอตรงกับเซิร์ฟเวอร์อยู่ตอนนี้
 function _ordMerge(d) {
   const x = { id: d.id, ...d.data() };
   if (x.updatedAt && typeof x.updatedAt.toMillis === 'function') x.updatedAt = x.updatedAt.toMillis();
   if (typeof x.updatedAt === 'number' && !d.metadata.hasPendingWrites && x.updatedAt > _ordP.maxTs) _ordP.maxTs = x.updatedAt;
   _ordP.rows.set(String(x.id), x);
 }
+const keepRow = o => o.isDeleted !== true && (o.isDelivered !== true || o.updatedAt > Date.now() - RECENT);
 let _saveT = null;
 function _ordSave() {
   clearTimeout(_saveT);
-  _saveT = setTimeout(() => { if (_ordP) KLStore.put('orders', { rows: [..._ordP.rows.values()], maxTs: _ordP.maxTs, fullAt: _ordP.fullAt, v: 1 }); }, 400);
+  _saveT = setTimeout(() => { if (_ordP) KLStore.put('orders_view', { rows: [..._ordP.rows.values()].filter(keepRow), maxTs: _ordP.maxTs, fullAt: _ordP.fullAt, v: 1 }); }, 400);
+}
+async function loadLocal() {
+  const [own, all] = await Promise.all([KLStore.get('orders_view'), KLStore.get('orders')]);
+  if (_ordP) return;   // เน็ตมาถึงก่อนแล้ว
+  const ok = v => v && Array.isArray(v.rows) && v.maxTs > 0;
+  const v = ok(own) && (!ok(all) || own.maxTs >= all.maxTs) ? own : ok(all) ? all : null;   // เครื่องที่เปิดแอดมิน/ช่างด้วย ใช้ชุดที่ใหม่กว่า
+  if (v) { _ordP = { rows: new Map(v.rows.filter(keepRow).map(r => [String(r.id), r])), maxTs: v.maxTs, fullAt: v.fullAt || 0 }; render(); }
+}
+// ดึงชุดเล็ก: ยังไม่ส่งทั้งหมด + ที่เปลี่ยนใน 2 วัน (ของที่ส่งไปแล้ววันนี้)
+let _quickP = null;
+function loadQuick() {
+  if (_quickP) return _quickP;
+  _quickP = (async () => {
+    const from = Date.now() - RECENT;
+    const [a, b] = await Promise.all([
+      restOrders('isDelivered', 'EQUAL', { booleanValue: false }).catch(e => viaSdk(e, () => db.collection('orders').where('isDelivered', '==', false))),
+      restOrders('updatedAt', 'GREATER_THAN', { timestampValue: new Date(from).toISOString() }).catch(e => viaSdk(e, () => db.collection('orders').where('updatedAt', '>', new Date(from)))),
+    ]);
+    const rows = new Map(); let maxTs = from;
+    for (const o of [...a, ...b]) {
+      const ex = rows.get(String(o.id)); if (ex && (ex.updatedAt || 0) > (o.updatedAt || 0)) continue;
+      rows.set(String(o.id), o); if (o.updatedAt > maxTs) maxTs = o.updatedAt;
+    }
+    // ระหว่างรอ ตัวฟังสดอาจได้ของใหม่กว่ามาแล้ว → เก็บของใหม่กว่าไว้
+    if (_ordP) for (const [k, o] of _ordP.rows) { const n = rows.get(k); if (o.updatedAt > (n ? n.updatedAt || 0 : maxTs)) rows.set(k, o); }
+    _ordP = { rows, maxTs: Math.max(maxTs, _ordP ? _ordP.maxTs : 0), fullAt: Date.now() };
+    _lastAt = Date.now(); _ordSave(); render();
+  })();
+  const done = () => { _quickP = null; };
+  _quickP.then(done, done);
+  return _quickP;
+}
+// ท่อเน็ตค้างตอนเปิด (เจอราว 1 ใน 5 ครั้งตอนทดสอบ) → ตัดแล้วต่อใหม่ แบบเดียวกับ DB._resetNet ในหน้าแอดมิน
+const resetNet = () => db.disableNetwork().catch(() => {}).then(() => db.enableNetwork()).catch(() => {});
+let _watchT = null;
+function watchLive(n) {   // ต่อแล้ว 5 วิยังไม่ได้คำตอบ = ต่อใหม่ (สูงสุด 3 รอบ)
+  clearTimeout(_watchT);
+  _watchT = setTimeout(async () => {
+    if (_live || document.visibilityState === 'hidden' || navigator.onLine === false) return;
+    await resetNet(); if (n < 3) watchLive(n + 1);
+  }, 5000 * n);
+}
+function attachLive() {   // ฟังสดเฉพาะที่เปลี่ยน — ต้องมีทั้งตัว Firebase และข้อมูลตั้งต้นแล้ว
+  if (!db || !_ordP) return;
+  if (_unsub) { _unsub(); _unsub = null; }
+  _live = false; watchLive(1);
+  const since = firebase.firestore.Timestamp.fromMillis(Math.max(1, _ordP.maxTs));
+  // includeMetadataChanges = ได้รู้ตอนเน็ตหลุด/กลับมา (จุดเขียวบนหัว)
+  _unsub = db.collection('orders').where('updatedAt', '>', since).onSnapshot({ includeMetadataChanges: true }, snap => {
+    _live = !snap.metadata.fromCache;
+    if (_live) { _lastAt = Date.now(); _quota = false; }
+    if (snap.docChanges().length) { snap.docs.forEach(_ordMerge); _ordSave(); }
+    render();
+  }, err => { console.error(err); _live = false; _unsub = null; if (err && err.code === 'resource-exhausted') _quota = true; render(); });
 }
 async function startOrders(full) {
-  if (_unsub) { _unsub(); _unsub = null; }
-  const v = await KLStore.get('orders');
-  _ordP = (v && Array.isArray(v.rows)) ? { rows: new Map(v.rows.map(r => [String(r.id), r])), maxTs: v.maxTs || 0, fullAt: v.fullAt || 0 } : null;
-  if (_ordP) render();     // โชว์ของในเครื่องก่อน ไม่ต้องรอเน็ต
-  if (full || !_ordP || !_ordP.rows.size) {
-    // source:'server' — get() ธรรมดาตอนเน็ตหลุดคืน "ผลว่าง" จากแคช
-    let snap = null;
-    try { snap = await withTimeout(db.collection('orders').get({ source: 'server' }), 20000, 'หมดเวลารอข้อมูล'); }
-    catch (e) { if (!_ordP || !_ordP.rows.size) throw e; }
-    if (snap) {
-      _ordP = { rows: new Map(), maxTs: 0, fullAt: Date.now() };
-      snap.docs.forEach(_ordMerge); _ordSave();
-    }
+  if (!_ordP) await loadLocal();   // โชว์ของในเครื่องก่อน ไม่ต้องรอเน็ต
+  if (_ordP) attachLive();
+  if (full || !_ordP || Date.now() - _ordP.fullAt > QUICK_EVERY) {
+    const had = !!_ordP;
+    try { await loadQuick(); }
+    catch (e) { render(); if (full || !had) throw e; return; }
+    if (!_live) attachLive();
   }
-  else if (Date.now() - _ordP.fullAt > ORD_FULL_EVERY) {   // ครบ 6 ชม. = ดึงทั้งหมดเบื้องหลัง ไม่ให้ของใหม่ต้องรอ
-    const t0 = Date.now();
-    db.collection('orders').get({ source: 'server' }).then(snap => { snap.docs.forEach(_ordMerge); _ordP.fullAt = t0; _ordSave(); render(); }).catch(() => {});
-  }
-  render();
-  const since = firebase.firestore.Timestamp.fromMillis(Math.max(1, _ordP.maxTs));
-  _unsub = db.collection('orders').where('updatedAt', '>', since).onSnapshot(snap => {
-    if (snap.metadata.fromCache && snap.empty) return;
-    snap.docs.forEach(_ordMerge);
-    _lastAt = Date.now();
-    if (snap.docs.length) _ordSave();
-    render();
-  }, err => { console.error(err); showTip('⚠️ เชื่อมต่อไม่ได้ กด ↻ เพื่อลองใหม่'); });
+}
+// ตัวฟังสดต่อไม่ติด (เน็ตบางที่บล็อก / ตัว Firebase โหลดไม่ได้) → ดึงชุดเล็กเองทุก 1 นาที
+setInterval(() => {
+  if (_live || document.visibilityState === 'hidden' || navigator.onLine === false || _busy) return;
+  if (_quota && Date.now() % 600000 > 60000) return;   // เกินโควตา = ลองห่าง ๆ ราว 10 นาทีครั้ง
+  loadQuick().then(() => { if (!_unsub) attachLive(); }).catch(() => { if (_ordP) render(); });
+}, 60000);
+function showFail() {
+  if (_ordP) return;
+  document.getElementById('list').innerHTML = '<div class="msg"><div style="font-size:46px">' + (_quota ? '😴' : '📶') + '</div><b style="font-size:19px;color:#0f172a">'
+    + (_quota ? 'ระบบเต็มชั่วคราว' : 'โหลดไม่สำเร็จ') + '</b><br>' + (_quota ? 'วันนี้เปิดดูกันเกินโควตาฟรี กลับมาใช้ได้เองประมาณบ่าย 2–3 โมง' : 'เช็คเน็ตแล้วกดลองใหม่')
+    + '<br><button onclick="location.reload()">ลองใหม่</button></div>';
+  document.getElementById('sub').textContent = 'ยังไม่ได้ข้อมูล';
 }
 
 // ── วาดจอ: สายส่ง → ลูกค้า → ของที่ยังไม่ได้ส่ง ──
@@ -273,10 +444,37 @@ function custColor(name) {
   for (let i = 0; i < (name||'').length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
   return CUST_COLORS[h % CUST_COLORS.length];
 }
-function render() {
-  const box = document.getElementById('list');
-  if (!_ordP) return;
-  const groups = new Map();
+const SVG = (p, w) => `<svg viewBox="0 0 24 24" width="${w||21}" height="${w||21}" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const bellSvg = on => SVG('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/>' + (on ? '' : '<path d="M3 3l18 18"/>'));
+const SPIN_SVG = SVG('<path d="M21 12a9 9 0 1 1-3-6.7M21 3v6h-6"/>');
+
+// ── ป้าย "ใหม่" = ออเดอร์ที่ยังไม่มีตอนเปิดดูรอบก่อน (จำในเครื่องนี้) ──
+// เก็บเลขใบ ไม่ใช่เวลา — นาฬิกาแต่ละเครื่องไม่ตรงกัน และออเดอร์อาจมาถึงช้าเพราะเน็ต
+const SEEN_KEY = 'kl_view_seen_' + FIREBASE_CONFIG.projectId, SEEN_DAYS = 14 * 864e5;
+function seenLoad() { try { const a = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); return Array.isArray(a) ? new Set(a) : null; } catch (e) { return null; } }
+function seenSave() {
+  if (!_ordP || !_lastAt) return;   // ยังไม่ได้ของจากเซิร์ฟเวอร์ = ยังไม่นับว่าเห็นแล้ว
+  const min = Date.now() - SEEN_DAYS;
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...(seenLoad() || []), ...[..._ordP.rows.values()].filter(o => o.createdAt > min).map(o => String(o.id))])].slice(-500))); } catch (e) {}
+}
+let _seen = seenLoad();   // null = เปิดครั้งแรก ยังไม่ติดป้าย
+window.addEventListener('pagehide', seenSave);
+const isNew = o => !!_seen && o.createdAt > Date.now() - SEEN_DAYS && !_seen.has(String(o.id));
+
+const NONE = 'อื่น ๆ';   // ลูกค้าที่ยังไม่ได้ตั้งสายส่ง
+const routeOf = id => (id && _ref.routes[id]) || NONE;
+const routeCol = r => r === NONE ? '#94a3b8' : (_ref.colors[r] || '#fbbf24');
+const nmPill = n => `<span class="nm" style="background:${custColor(n)};color:${custFg(n)}">${esc(n)}</span>`;
+const sumQ = (a, k) => a.reduce((s, x) => s + (x.acc ? 0 : x[k]), 0);
+let _tab = 'c', _route = '', _lastHtml = '';
+try { if (localStorage.getItem('kl_view_tab') === 't') _tab = 't'; } catch (e) {}
+function setTab(t) { _tab = t; try { localStorage.setItem('kl_view_tab', t); } catch (e) {} render(); }
+function setRoute(b) { _route = b.dataset.r; render(); }
+
+// รวมจากออเดอร์ทั้งหมด → ของรอส่ง + ของที่ส่งแล้ววันนี้ ต่อลูกค้า
+function collect() {
+  const pend = new Map(), sent = new Map();
+  const day0 = new Date().setHours(0, 0, 0, 0);
   for (const o of _ordP.rows.values()) {
     if (o.isDeleted === true) continue;
     // รวมจำนวนตาม key ในใบก่อน แล้วค่อยหักที่ส่งแล้ว (ที่ส่งแล้วเก็บเป็นยอดรวมต่อ key)
@@ -285,61 +483,112 @@ function render() {
       const k = deliverKey(i); const q = Number(i.qty) || 0;
       if (need.has(k)) need.get(k).qty += q; else need.set(k, { i, qty: q });
     }
-    const left = [];
-    for (const [k, n] of need) {
-      const sent = getDeliveredQty((o.deliveryStatus || {})[k], n.qty, o.isDelivered);
-      const remain = n.qty - sent;
-      if (remain <= 0) continue;
-      const crafted = getCraftedQty(readCraftEntry(o.craftStatus, n.i), n.qty);
-      left.push({ label: itemLabel(n.i), note: n.i.specialNote || '', remain, ready: Math.max(0, crafted - sent), acc: isAccessory(n.i.productName) });
-    }
-    if (!left.length) continue;
     const gk = o.customerId || o.customerName || '-';
-    let g = groups.get(gk);
-    if (!g) groups.set(gk, g = { name: o.customerName || '-', custId: o.customerId, first: o.createdAt || 0, items: [] });
-    g.first = Math.min(g.first, o.createdAt || g.first);
-    for (const it of left) {
-      const ex = g.items.find(x => x.label === it.label && x.note === it.note);
-      if (ex) { ex.remain += it.remain; ex.ready += it.ready; } else g.items.push({ ...it });
+    for (const [k, n] of need) {
+      const de = (o.deliveryStatus || {})[k];
+      const out = getDeliveredQty(de, n.qty, o.isDelivered), remain = n.qty - out;
+      const acc = isAccessory(n.i.productName), name = n.i.productName || '-';
+      const at = (de && de.deliveredAt) || (o.isDelivered ? o.deliveredAt : 0) || 0;
+      if (out > 0 && at >= day0) {
+        let g = sent.get(gk);
+        if (!g) sent.set(gk, g = { name: o.customerName || '-', route: routeOf(o.customerId), at: 0, items: [] });
+        g.at = Math.max(g.at, at);
+        const ex = g.items.find(x => x.name === name);
+        if (ex) ex.n += out; else g.items.push({ name, n: out, acc });
+      }
+      if (remain <= 0) continue;
+      let g = pend.get(gk);
+      if (!g) pend.set(gk, g = { name: o.customerName || '-', route: routeOf(o.customerId), first: o.createdAt || 0, isNew: false, items: [] });
+      g.first = Math.min(g.first, o.createdAt || g.first);
+      if (isNew(o)) g.isNew = true;
+      const label = itemLabel(n.i), note = n.i.specialNote || '';
+      const ready = Math.min(remain, Math.max(0, getCraftedQty(readCraftEntry(o.craftStatus, n.i), n.qty) - out));
+      const ex = g.items.find(x => x.label === label && x.note === note);
+      if (ex) { ex.remain += remain; ex.ready += ready; }
+      else g.items.push({ label, name, variant: itemVariant(n.i), note, remain, ready, acc });
     }
   }
-  const NONE = 'อื่น ๆ (ยังไม่ได้ตั้งสายส่ง)';
-  const routes = new Map();
-  for (const g of groups.values()) {
-    const r = (g.custId && _ref.routes[g.custId]) || NONE;
-    if (!routes.has(r)) routes.set(r, []);
-    routes.get(r).push(g);
-  }
-  const order = [...routes.keys()].sort((a, b) => a === NONE ? 1 : b === NONE ? -1 : a.localeCompare(b, 'th'));
-  let totalCoffin = 0, totalCust = groups.size;
-  const html = order.map(r => {
-    const list = routes.get(r).sort((a, b) => a.first - b.first);
-    const pcs = list.reduce((a, g) => a + g.items.filter(x => !x.acc).reduce((s, x) => s + x.remain, 0), 0);
-    totalCoffin += pcs;
-    const col = r === NONE ? '#94a3b8' : (_ref.colors[r] || '#fbbf24');
-    return `<div class="route">
-      <div class="route-h" style="background:${col}"><span class="n">${esc(r)}</span><span class="c">${list.length} ร้าน · ${pcs} ใบ</span></div>
-      ${list.map(g => {
-        const allReady = g.items.every(x => x.acc || x.ready >= x.remain);
-        const cpcs = g.items.filter(x => !x.acc).reduce((s, x) => s + x.remain, 0);
-        const ac = custColor(g.name);
-        return `<div class="cust" style="border-left-color:${ac}"><div class="cust-h">
-            <span class="who"><span class="nm" style="background:${ac};color:${custFg(g.name)}">${esc(g.name)}</span><span class="dt">สั่ง ${thDate(g.first)}</span>${allReady ? '<span class="ready">พร้อมส่ง</span>' : ''}</span>
-            ${cpcs ? `<span class="cc">${cpcs} ใบ</span>` : ''}
-          </div><div class="cust-b">
-          ${g.items.map(x => {
-            const bd = x.acc ? '<span class="bd acc">อุปกรณ์</span>'
-              : x.ready >= x.remain ? '<span class="bd done">แต่งแล้ว</span>'
-              : x.ready > 0 ? `<span class="bd part">แต่งแล้ว ${x.ready}/${x.remain}</span>`
-              : '<span class="bd not">ยังไม่แต่ง</span>';
-            return `<div class="it"><span class="lb">${esc(x.label)}${bd}${x.note ? `<span class="note">${esc(x.note)}</span>` : ''}</span><span class="q">${x.remain}</span></div>`;
-          }).join('')}</div></div>`;
-      }).join('')}
-    </div>`;
-  }).join('');
-  box.innerHTML = html || '<div class="empty">ส่งของครบแล้ว ไม่มีรายการรอส่ง</div>';
-  document.getElementById('sub').textContent = `${totalCust} ลูกค้า · โลง ${totalCoffin} ใบ` + (_lastAt ? ` · อัปเดต ${hhmm(_lastAt)}` : '');
+  return { pend: [...pend.values()].sort((a, b) => a.first - b.first), sent: [...sent.values()].sort((a, b) => b.at - a.at) };
 }
+
+// แบบ "ตามลูกค้า": สายส่ง → การ์ดลูกค้า → ของ
+function custHtml(g) {
+  const n = sumQ(g.items, 'remain'), ok = sumQ(g.items, 'ready');
+  const st = !n ? '<span class="st ok">อุปกรณ์</span>' : ok >= n ? `<span class="st ok">พร้อมส่ง ${n} ใบ</span>` : `<span class="st">แต่งแล้ว ${ok} / ${n}</span>`;
+  return `<div class="cust" style="--cc:${custColor(g.name)}"><div class="cust-h">${nmPill(g.name)}${g.isNew ? '<span class="new">ใหม่</span>' : ''}<span class="dt">${thDate(g.first)}</span>${st}</div>
+    ${g.items.map(x => {
+      const bd = x.acc ? '<span class="bd acc">อุปกรณ์</span>'
+        : x.ready >= x.remain ? '<span class="bd done">แต่งแล้ว</span>'
+        : x.ready > 0 ? `<span class="bd part">แต่งแล้ว ${x.ready}/${x.remain}</span>`
+        : '<span class="bd not">ยังไม่แต่ง</span>';
+      return `<div class="it"><span class="lb">${esc(x.label)}${x.note ? `<span class="note">${esc(x.note)}</span>` : ''}</span>${bd}<span class="q">${x.remain}</span></div>`;
+    }).join('')}</div>`;
+}
+function byCustHtml(list, routes) {
+  return routes.map(r => {
+    const gs = list.filter(g => g.route === r); if (!gs.length) return '';
+    const head = routes.length === 1 && r === NONE ? '' : `<div class="route-h" style="--rc:${esc(routeCol(r))}"><span class="n">${esc(r)}</span><span>${gs.length} ร้าน · ${gs.reduce((a, g) => a + sumQ(g.items, 'remain'), 0)} ใบ</span></div>`;
+    return head + gs.map(custHtml).join('');
+  }).join('');
+}
+// แบบ "ตามชนิดหีบ": ต้องหยิบแบบไหนกี่ใบ ของใครบ้าง · อุปกรณ์แยกไว้ล่าง
+function byKindHtml(list) {
+  const kinds = new Map();
+  for (const g of list) for (const x of g.items) {
+    let k = kinds.get(x.name); if (!k) kinds.set(x.name, k = { name: x.name, acc: x.acc, n: 0, ok: 0, v: new Map() });
+    k.n += x.remain; k.ok += x.ready;
+    const vk = x.variant + '\n' + x.note;
+    let v = k.v.get(vk); if (!v) k.v.set(vk, v = { variant: x.variant, note: x.note, who: [] });
+    v.who.push(`${esc(g.name)}&nbsp;<b>${x.remain}</b>`);
+  }
+  const all = [...kinds.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'th'));
+  const row = k => `<div class="kd"><span class="kn">${k.n}</span><div class="kb"><div class="kt">${esc(k.name)}</div>${[...k.v.values()].map(v =>
+      `<div class="kv">${v.variant ? esc(v.variant) + ' · ' : ''}${v.who.join(', ')}${v.note ? `<span class="note">${esc(v.note)}</span>` : ''}</div>`).join('')}</div>${
+      k.acc ? '' : k.ok >= k.n ? '<span class="st ok">แต่งครบ</span>' : `<span class="st">แต่งแล้ว ${k.ok} / ${k.n}</span>`}</div>`;
+  const acc = all.filter(k => k.acc);
+  return all.filter(k => !k.acc).map(row).join('') + (acc.length ? `<div class="sec">อุปกรณ์เสริม</div>${acc.map(row).join('')}` : '');
+}
+function sentHtml(list) {
+  if (!list.length) return '';
+  const n = list.reduce((a, g) => a + sumQ(g.items, 'n'), 0);
+  return `<div class="sec">ส่งไปแล้ววันนี้${n ? `<small>${n} ใบ</small>` : ''}</div>` + list.map(g => {
+    const c = sumQ(g.items, 'n');
+    return `<div class="sn">${nmPill(g.name)}<span class="t">${g.items.map(x => `${esc(x.name)} ×${x.n}`).join(', ')}<small>ส่ง ${hhmm(g.at)} น.</small></span>${c ? `<span class="c">${c} ใบ</span>` : ''}</div>`;
+  }).join('');
+}
+function emptyHtml() {
+  const st = document.getElementById('pushBtn').dataset.state;
+  return `<div class="allok"><div class="ck">${SVG('<path d="M5 13l5 5L20 7"/>', 40)}</div><b>ส่งครบแล้ว</b><small>${_live || _lastAt ? 'มีออเดอร์ใหม่เมื่อไหร่ จะขึ้นที่หน้านี้เอง' : 'กำลังเช็คข้อมูลล่าสุด...'}</small></div>`
+    + (st === 'off' || st === 'ios-install' ? `<div class="ask"><span class="t">เตือนเมื่อมีออเดอร์ใหม่ไหม?<small>เครื่องนี้ยังไม่ได้เปิดแจ้งเตือน</small></span><button onclick="vpToggle()">เปิด</button></div>` : '');
+}
+function render() {
+  const box = document.getElementById('list');
+  if (!_ordP) return;
+  const { pend, sent } = collect();
+  const total = pend.reduce((a, g) => a + sumQ(g.items, 'remain'), 0);
+  const routes = [...new Set(pend.map(g => g.route))].sort((a, b) => a === NONE ? 1 : b === NONE ? -1 : a.localeCompare(b, 'th'));
+  if (_route && !routes.includes(_route)) _route = '';   // สายที่เลือกไว้ส่งหมดแล้ว = กลับไปดูทุกสาย
+  const inR = g => !_route || g.route === _route;
+  const list = pend.filter(inR);
+  let html = '';
+  if (pend.length) {
+    html = `<div class="tabs"><button class="${_tab === 'c' ? 'on' : ''}" onclick="setTab('c')">ตามลูกค้า</button><button class="${_tab === 't' ? 'on' : ''}" onclick="setTab('t')">ตามชนิดหีบ</button></div>`;
+    if (routes.length > 1) html += `<div class="chips"><button class="${_route ? '' : 'on'}" data-r="" onclick="setRoute(this)">ทุกสาย ${total}</button>${routes.map(r =>
+      `<button class="${_route === r ? 'on' : ''}" data-r="${esc(r)}" onclick="setRoute(this)"><u style="background:${esc(routeCol(r))}"></u>${esc(r)} ${pend.filter(g => g.route === r).reduce((a, g) => a + sumQ(g.items, 'remain'), 0)}</button>`).join('')}</div>`;
+    html += _tab === 't' ? byKindHtml(list) : byCustHtml(list, _route ? [_route] : routes);
+  } else html = emptyHtml();
+  html += sentHtml(sent.filter(inR));
+  if (html !== _lastHtml) { box.innerHTML = html; _lastHtml = html; }   // เหมือนเดิม = ไม่วาดซ้ำ จอไม่กระตุก
+  else if (_live && document.getElementById('tip')) document.getElementById('tip').remove();
+  document.getElementById('ttl').textContent = !pend.length ? 'ไม่มีของรอส่ง' : total ? `รอส่ง ${total} ใบ` : 'รอส่งอุปกรณ์';
+  document.getElementById('sub').innerHTML = (pend.length ? `${pend.length} ร้าน · ` : '') + `<span class="dot${_live ? ' on' : ''}"></span>`
+    + (_live ? `สด อัปเดต ${hhmm(_lastAt)}` : navigator.onLine === false ? 'ไม่มีเน็ต แสดงข้อมูลเดิม' : _quota ? 'ระบบเต็มชั่วคราว แสดงข้อมูลเดิม'
+      : _lastAt ? `อัปเดต ${hhmm(_lastAt)}` : 'กำลังเช็คข้อมูลล่าสุด...');
+}
+window.addEventListener('offline', () => { _live = false; render(); });
+window.addEventListener('online', () => { startOrders(false).catch(() => {}); loadRef(false); });   // ต่อตัวฟังใหม่ จะได้รู้ว่าสดแล้ว
+function menuToggle(e) { e.stopPropagation(); const m = document.getElementById('menu'); m.hidden = !m.hidden; }
+document.addEventListener('click', () => { document.getElementById('menu').hidden = true; });
 function showTip(t) {
   const box = document.getElementById('list');
   if (!document.getElementById('tip')) box.insertAdjacentHTML('afterbegin', `<div class="tip" id="tip">${esc(t)}</div>`);
@@ -388,8 +637,9 @@ async function vpPaint() {
   const st = await vpState().catch(() => 'unsupported');
   b.style.display = st === 'unsupported' ? 'none' : '';
   b.classList.toggle('on', st === 'on');
-  b.innerHTML = st === 'on' ? '&#128276;' : '&#128277;';   // 🔔 / 🔕
+  b.innerHTML = bellSvg(st === 'on');
   b.dataset.state = st;
+  render();   // กล่องชวนเปิดแจ้งเตือนตอนไม่มีของรอส่ง
 }
 async function vpToggle() {
   const b = document.getElementById('pushBtn');
@@ -481,35 +731,35 @@ async function shareLink() {
 let _busy = false;
 async function refreshAll() {
   if (_busy) return; _busy = true;
-  const b = document.getElementById('rfBtn'); b.classList.add('spin');
-  try { await Promise.all([startOrders(true), loadRef(true)]); }
-  catch (e) { showTip('⚠️ ดึงข้อมูลไม่สำเร็จ เช็คเน็ตแล้วกด ↻ อีกครั้ง'); }
-  finally { _busy = false; b.classList.remove('spin'); }
+  const b = document.getElementById('rfBtn'), old = b.innerHTML; b.innerHTML = SPIN_SVG; b.classList.add('spin');
+  try { await Promise.all([startOrders(true), loadRef(true)]); if (!_ordP) showFail(); }
+  catch (e) { showTip('⚠️ ดึงข้อมูลไม่สำเร็จ เช็คเน็ตแล้วลองอีกครั้ง'); }
+  finally { _busy = false; b.classList.remove('spin'); b.innerHTML = old; }
 }
 // กลับมาเปิดหลังพักไว้ ≥5 วิ (เดิม 1 นาที) → ต่อตัวฟังใหม่ (มือถือชอบตัดท่อตอนพักแอพ)
 let _hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { _hiddenAt = Date.now(); return; }
+  if (document.visibilityState === 'hidden') { _hiddenAt = Date.now(); seenSave(); return; }
   const ms = _hiddenAt ? Date.now() - _hiddenAt : 0; _hiddenAt = 0;
-  if (ms < 5000 || !db) return;
+  if (ms < 5000) return;
+  _seen = seenLoad();   // เปิดดูรอบใหม่ = ป้าย "ใหม่" เฉพาะที่เข้ามาหลังรอบก่อน
   startOrders(false).catch(() => {}); loadRef(false);
-  if (ms >= 20000 && navigator.onLine && !_busy) db.disableNetwork().catch(() => {}).then(() => db.enableNetwork()).catch(() => {});   // ท่อเดิมมักตายแล้ว
+  if (db && ms >= 20000 && navigator.onLine && !_busy) resetNet();   // ท่อเดิมมักตายแล้ว
 });
 
-window.addEventListener('DOMContentLoaded', async () => {
+// เริ่มทันที ไม่รอตัว Firebase: ของในเครื่อง + ทางลัด REST มาก่อน
+window._viewOk = true;
+loadRef(false);
+startOrders(false).catch(e => { console.error(e); showFail(); });
+// ปุ่ม "←" กลับหน้าแอดมิน — โผล่เฉพาะตอนเปิดมาจากเมนูหน้าแอดมิน (ธง kl_fromAdmin ใน sessionStorage เหมือนหน้าช่าง)
+try { if (sessionStorage.getItem('kl_fromAdmin') === '1') document.getElementById('backAdmin').style.display = ''; } catch (e) {}
+// ตัว Firebase มาถึงเมื่อไหร่ค่อยต่อสัญญาณสด + กระดิ่ง
+window.addEventListener('DOMContentLoaded', () => {
   try {
     if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
     db = firebase.firestore();
-    // ปุ่ม "←" กลับหน้าแอดมิน — โผล่เฉพาะตอนเปิดมาจากเมนูหน้าแอดมิน (ธง kl_fromAdmin ใน sessionStorage เหมือนหน้าช่าง)
-    try { if (sessionStorage.getItem('kl_fromAdmin') === '1') document.getElementById('backAdmin').style.display = ''; } catch (e) {}
-    loadRef(false);
-    vpPaint();
-    await startOrders(false);
-  } catch (e) {
-    console.error(e);
-    document.getElementById('list').innerHTML = '<div class="msg">โหลดข้อมูลไม่สำเร็จ<br>เช็คเน็ตแล้วกด ↻ ด้านบน</div>';
-    document.getElementById('sub').textContent = 'ยังไม่ได้ข้อมูล';
-  }
+    _dbOk(); vpPaint(); attachLive();
+  } catch (e) { console.error(e); }   // โหลดตัว Firebase ไม่ได้ = ยังดึงทุก 1 นาทีแทน (pollT)
 });
 </script>
 </body>
