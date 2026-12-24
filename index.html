@@ -1316,6 +1316,35 @@ html.pwa-ios #page-content { padding-bottom: max(14px, env(safe-area-inset-botto
   .ord-card-tbl .oi-q { font-weight: 800; color: #1a2332; white-space: nowrap; }
 }
 
+/* ═══ หน้าหลัก: แยก "รอส่ง" (งานที่ต้องทำ) กับ "ออเดอร์ล่าสุด" (ไว้ดู) ให้ชัด — เจ้าของขอ 24 ธ.ค. 69 ═══
+   รอส่ง = กรอบ+หัวสีเข้ม · ล่าสุด = เว้นห่างลงมา บนมือถือไม่มีกล่องขาวครอบ */
+#pendCard { border:2px solid #1a2332; margin-bottom:36px; box-shadow:0 4px 14px rgba(15,23,42,.10); }
+/* ลูกค้าแต่ละร้าน = การ์ดแยก กรอบสีประจำลูกค้า (แบบเดียวกับประวัติออเดอร์/ออเดอร์ล่าสุด) */
+#pendingList .pshop { border:2px solid var(--cc, #cbd5e1); border-left-width:5px; border-radius:12px; padding:6px 10px 8px; margin:0 0 12px; background:#fff; }
+#pendingList .pshop:last-child { margin-bottom:0; }
+#pendingList .ps-h { border-bottom:1px solid #e2e8f0; padding-bottom:5px; margin-bottom:5px; }
+#pendingList .rtopen { padding:10px; background:#f8fafc; }
+@media (max-width: 768px) { #pendingList .rtopen { padding:8px 6px; } #pendingList .pshop { padding:5px 8px 7px; } }
+#pendCard .pc-head { background:#1a2332; margin:-16px -18px 14px; padding:12px 18px; border-radius:13px 13px 0 0; }
+#pendCard .pc-head h3 { color:#fff; }
+#pendCard .pc-head h3 small { color:#cbd5e1; }
+#pendCard .pc-head > .pbtn, #pendCard .pc-head .topmore .btn { background:#263449; border-color:#465772; color:#e2e8f0; }
+#pendCard .pc-head > .pbtn:hover, #pendCard .pc-head .topmore .btn:hover, #pendCard .pc-head .topmore .btn.show { background:#34455f; border-color:#7d90ad; color:#fff; }
+#pendCard .pc-head > .pbtn { flex:none; white-space:nowrap; }
+@media (max-width: 768px) { #pendCard .pc-head { margin:-12px -10px 12px; padding:10px; } }
+@media (max-width: 480px) {   /* มี 3 ปุ่ม: "กี่ออเดอร์" ลงบรรทัดสอง ซ่อนรูปรถ ให้พอดีจอมือถือ */
+  #pendCard .pc-head { gap:6px; }
+  #pendCard .pc-head h3 { font-size:17px; }
+  #pendCard .pc-head h3 > i { display:none; }
+  #pendCard .pc-head h3 small::before { content:"\A"; white-space:pre; }   /* ขึ้นบรรทัดใหม่ แต่จุดเขียวยังตามท้าย */
+  #pendCard .pc-head > .pbtn { padding:0 9px; }
+}
+@media (max-width: 767px) {
+  .dash-recbox { background:transparent; border:0; box-shadow:none; padding:0; border-radius:0; overflow:visible; }
+  .dash-recbox .card-head { background:transparent; border:0; border-top:2px solid #cbd5e1; padding:14px 4px 10px; margin:0; }
+  .dash-recbox .table-scroll { padding:0; margin:0; }
+}
+
 /* ═══ กล่อง "ออเดอร์ล่าสุด" — ชื่อลูกค้าเด่น มีวงกลมตัวอักษรนำ ═══ */
 .dash-recent .cust-av {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
@@ -2938,7 +2967,7 @@ function fabNewOrder() {
 // ── เวอร์ชันของโค้ดที่เครื่องนี้โหลดมาจริง ──
 // ใช้ดูว่าเครื่องได้โค้ดใหม่แล้วหรือยัง (ถ้าเลขไม่ตรงกับที่เพิ่งพุช = ยังใช้ของเก่าค้างอยู่)
 // ⚠️ ต้องเปลี่ยนพร้อมกับเลขใน sw.js ทุกครั้ง
-const APP_VERSION = 'v133';
+const APP_VERSION = 'v134';
 const APP_BUILD   = '12 ก.ย. 69';
 
 const PAGE_TITLES = { dashboard:'หน้าหลัก', orders:'ประวัติออเดอร์', invoices:'ใบเสร็จรับเงิน', customers:'ลูกค้า', products:'สินค้า', craftsmen:'จัดการช่างแต่ง', reports:'รายงาน', expenses:'รายจ่ายโรงงาน', settings:'ตั้งค่าร้าน', trash:'ถังขยะ', truck:'จัดขึ้นรถ' };
@@ -3274,8 +3303,8 @@ async function renderDashboard(el) {
     <div class="pc-head">
       <h3><i class="fa-solid fa-truck me-2"></i><span id="pendingCount">${pendCountHtml(pendingOrders)}</span><span class="pc-live" title="อัปเดตเองตลอด"></span></h3>
       <button type="button" class="pbtn" onclick="showPrintSelectModal()"><i class="fa-solid fa-print me-1"></i>พิมพ์</button>
+      <button type="button" class="pbtn" onclick="showShareBillModal()"><i class="fa-solid fa-share-nodes me-1"></i>แชร์บิล</button>
       ${topMoreMenu([
-        { i:'fa-share-nodes', t:'แชร์บิล', on:'showShareBillModal()' },
         { i:'fa-calendar', t:'ดูออเดอร์วันอื่น', on:'pendToggleDate()' },
       ])}
     </div>
@@ -3296,7 +3325,7 @@ async function renderDashboard(el) {
   </div>
 
   <!-- ออเดอร์ล่าสุด -->
-  <div class="card-box">
+  <div class="card-box dash-recbox">
     <div class="card-head">
       <h2><i class="fa-solid fa-clock-rotate-left me-2 text-primary"></i>ออเดอร์ล่าสุด</h2>
       <a href="#" onclick="navigate('orders');return false;" style="font-size:13px;">ดูทั้งหมด →</a>
@@ -5053,7 +5082,7 @@ function buildPendingHtml(orders) {
     const billBar = (hasSel && multiSel) ? `<div class="ps-bill"><span>เลือก ${selPcs} ชิ้น</span>
         <button type="button" class="pbtn" onclick="pendBill(this)"><i class="fa-solid fa-file-invoice me-1"></i>ออกบิลร้านนี้</button></div>` : '';
 
-    const html = `<div data-gid="${U.esc(gid)}" class="pshop${allDone?' done':''}">
+    const html = `<div data-gid="${U.esc(gid)}" class="pshop${allDone?' done':''}" style="--cc:${ocAvaColor(g.customerName||'-')}">
       <div class="ps-h">
         <span class="nmpill" style="background:${ocAvaColor(g.customerName||'-')};color:${ocAvaFg(g.customerName||'-')}">${U.esc(g.customerName||'-')}</span>
         <span class="ps-d">${new Date(latestTs).toLocaleDateString('th-TH-u-ca-buddhist',{day:'numeric',month:'short'})}${g.orders.length > 1 ? ` · ${g.orders.length} ออเดอร์` : ''}</span>
